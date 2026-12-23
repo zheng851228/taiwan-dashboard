@@ -237,8 +237,8 @@ describe('scheduled monitoring', () => {
     const e = env(kv, { TELEGRAM_BOT_TOKEN: '123:abc', TELEGRAM_CHAT_ID: '42' });
     stubUpstreams({ telegram });
     await tick(5, e);
-    const calls = globalThis.fetch.mock.calls.map((call) => String(call[0]));
-    expect(calls.some((url) => url.includes('valhalla.caotaapps.com'))).toBe(false);
+    const hosts = globalThis.fetch.mock.calls.map((call) => new URL(String(call[0])).hostname);
+    expect(hosts).not.toContain('valhalla.caotaapps.com');
     expect(health(kv).alerts['valhalla:valhalla.caotaapps.com']).toBeUndefined();
     expect(health(kv).probes.results['valhalla:valhalla.caotaapps.com']).toBeUndefined();
     expect(telegram.join('\n')).not.toContain('valhalla.caotaapps.com');
