@@ -193,6 +193,12 @@ test -s assets/vendor/maplibre-gl/maplibre-gl.css
 node scripts/vendor-maplibre.mjs --check
 test -s assets/vendor/fontawesome/css/all.min.css
 
+# Production currently uses the public Valhalla server; the weekly GCP image push is paused.
+! grep -q 'https://valhalla.caotaapps.com' worker/wrangler.jsonc
+grep -q 'https://valhalla1.openstreetmap.de' worker/wrangler.jsonc
+! grep -q "cron: '23 18 \* \* 1'" .github/workflows/valhalla-image.yml
+grep -q 'workflow_dispatch:' .github/workflows/valhalla-image.yml
+
 npm test
 
 echo "All checks passed."
