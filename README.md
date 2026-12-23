@@ -130,7 +130,7 @@ Static HTML / CSS / JavaScript
           `-- Cloudflare KV route cache
 ```
 
-前端使用 MapLibre GL JS 與 MapTiler 底圖；MapTiler 拒絕金鑰（HTTP 401／403）或 8 秒內沒有任何圖磚載入時，自動改用免金鑰的 OpenFreeMap 備援底圖（繁中路名與地名）。正式環境設定優先使用自架 Valhalla（VM 經 Cloudflare Tunnel）；遇到連線、認證或服務錯誤時退回公共 Valhalla，正常的「找不到路線」回應不會觸發退回。路線快取與 provider snapshots 使用 Cloudflare KV。詳細邊界見 [系統架構](docs/ARCHITECTURE.md)。
+前端使用 MapLibre GL JS 與 MapTiler 底圖；MapTiler 拒絕金鑰（HTTP 401／403）或 8 秒內沒有任何圖磚載入時，自動改用免金鑰的 OpenFreeMap 備援底圖（繁中路名與地名）。正式環境目前直接使用公共 Valhalla（`https://valhalla1.openstreetmap.de`），以免維護自架 VM。程式仍保留自架優先引擎：之後只要在 production 設回 `VALHALLA_PRIMARY_URL`，遇到連線、認證或服務錯誤時就會退回公共 Valhalla；正常的「找不到路線」回應不會觸發退回。路線快取與 provider snapshots 使用 Cloudflare KV。詳細邊界見 [系統架構](docs/ARCHITECTURE.md)。
 
 ### 為什麼使用 Worker？
 
@@ -313,8 +313,8 @@ TDX_CLIENT_SECRET="..."
 
 可覆寫的主要上游端點包含：
 
-- `VALHALLA_PRIMARY_URL`（自架優先引擎）
-- `VALHALLA_BASE_URL`（公共退回引擎）
+- `VALHALLA_PRIMARY_URL`（自架優先引擎；未設定時只用公共引擎。目前 production 未設定）
+- `VALHALLA_BASE_URL`（公共引擎；目前 production 直接使用）
 - `VALHALLA_FALLBACK_URLS`（額外公共引擎，以逗號分隔）
 - `CAMERA_SOURCE_URL`
 - `CWA_OBSERVATION_ENDPOINT`
@@ -398,7 +398,7 @@ Apple Map Links 官方格式只有 `saddr` / `daddr`，因此多停靠點會依�
 
 - Frontend：GitHub Pages
 - API：Cloudflare Worker
-- Route engine：自架 Valhalla 優先，公共 Valhalla 退回
+- Route engine：目前使用公共 Valhalla；程式仍支援自架優先、公共退回
 - Map：MapLibre GL JS + MapTiler（OpenFreeMap 備援）
 - Cache / snapshots：Cloudflare KV
 - Test：Vitest + Playwright + Live route audit

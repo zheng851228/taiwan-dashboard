@@ -15,7 +15,9 @@ git clone --depth 1 https://github.com/zheng851228/taiwan-dashboard /opt/valhall
 VALHALLA_KEY=<密鑰> bash /opt/valhalla/repo/deploy/valhalla-vm/setup.sh
 /opt/valhalla/tunnel.sh valhalla.caotaapps.com     # 第一次會給一個網址，登入 Cloudflare 授權
 ```
-Worker：`VALHALLA_PRIMARY_URL=https://valhalla.caotaapps.com`（變數）、`VALHALLA_PRIMARY_KEY`（secret，同一把密鑰）。
+Worker：要讓正式環境改回這台時，在 `worker/wrangler.jsonc` 的 production vars 加回
+`VALHALLA_PRIMARY_URL=https://valhalla.caotaapps.com`，並確認 `VALHALLA_PRIMARY_KEY` secret 仍在（與 VM 同一把密鑰），再部署 Worker。
+目前 production 未設 primary，路線直接走公共 Valhalla。
 
 ## 常用
 - 狀態：`cd /opt/valhalla && docker compose ps`

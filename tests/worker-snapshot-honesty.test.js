@@ -365,6 +365,45 @@ describe('GET /v2/health', () => {
     expect(kv.store.has(SNAPSHOT_HEALTH_KEY)).toBe(true);
   });
 
+  it('公開 health 不回報已停用的自架 Valhalla 探測與告警', async () => {
+    const kv = healthKv();
+    kv.store.set(SNAPSHOT_HEALTH_KEY, {
+      value: JSON.stringify({
+        ok: true,
+        reason: null,
+        entries: [],
+        providers: {},
+        failures: [],
+        lastFailureAt: null,
+        lastSuccessAt: '2026-10-03T00:02:00.000Z',
+        updatedAt: '2026-10-03T00:02:00.000Z',
+        probes: {
+          at: '2026-10-03T00:02:00.000Z',
+          results: {
+            'valhalla:valhalla.caotaapps.com': { ok: false, error: 'HTTP 530' },
+            'valhalla:valhalla1.openstreetmap.de': { ok: true }
+          }
+        },
+        alerts: {
+          'valhalla:valhalla.caotaapps.com': { failures: 2, since: '2026-10-03T00:02:00.000Z', notified: true }
+        }
+      })
+    });
+    const body = await (await worker.fetch(
+      new Request('https://worker.test/v2/health'),
+      {
+        USE_FIXTURES: 'false',
+        PROVIDER_SNAPSHOT_MODE: 'kv',
+        ROUTE_CACHE: kv,
+        VALHALLA_BASE_URL: 'https://valhalla1.openstreetmap.de'
+      }
+    )).json();
+    expect(body.status).toBe('ok');
+    expect(body.data.probes.results['valhalla:valhalla.caotaapps.com']).toBeUndefined();
+    expect(body.data.alerts['valhalla:valhalla.caotaapps.com']).toBeUndefined();
+    expect(body.data.probes.results['valhalla:valhalla1.openstreetmap.de']).toMatchObject({ ok: true });
+  });
+
   it('providerSnapshotSlotKey 仍可用（regression）', () => {
     expect(providerSnapshotSlotKey(new Date('2026-10-03T00:02:00.000Z')))
       .toMatch(/^provider-snapshot:v1:live:/);

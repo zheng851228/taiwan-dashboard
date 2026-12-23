@@ -39,6 +39,7 @@ import {
   computeAlerts,
   notify,
   probeDue,
+  pruneRetiredHealth,
   runProbes,
   shouldWriteHealth
 } from './monitor.js';
@@ -165,7 +166,8 @@ export async function scheduled(event, env, ctx) {
     results: results.map((r) => `${r}`)
   };
   // 健康／告警紀錄：狀態有變或每 30 分鐘寫一次（見下方 shouldWriteHealth），讓 health check 讀得到最後失敗時間。
-  const previous = await readSnapshotHealth(binding);
+  const rawPrevious = await readSnapshotHealth(binding);
+  const previous = pruneRetiredHealth(rawPrevious, env);
   const healthRecord = buildSnapshotHealthRecord({
     now,
     ok,
@@ -194,10 +196,11 @@ export async function scheduled(event, env, ctx) {
   }
   const observations = collectObservations({ ok, providers, probes, probesFresh: probesFresh && Boolean(probes) });
   const { alerts: nextAlerts, events } = computeAlerts(previous && previous.alerts, observations, now.toISOString());
-  healthRecord.probes = probes;
-  healthRecord.alerts = await notify(env, nextAlerts, events, probes);
+  const pruned = pruneRetiredHealth({ ...healthRecord, probes, alerts: nextAlerts }, env);
+  healthRecord.probes = pruned.probes;
+  healthRecord.alerts = await notify(env, pruned.alerts, events, pruned.probes);
   summary.alerts = events.map((event) => `${event.type}:${event.component}`);
-  if (shouldWriteHealth(previous, healthRecord, now)) {
+  if (shouldWriteHealth(rawPrevious, healthRecord, now)) {
     try {
       await binding.put(
         SNAPSHOT_HEALTH_KEY,
@@ -335,7 +338,7 @@ async function loadSnapshotCamerasFull(env) {
  */
 async function handleHealth(env) {
   const binding = env.PROVIDER_SNAPSHOTS || env.ROUTE_CACHE;
-  const record = await readSnapshotHealth(binding);
+  const record = pruneRetiredHealth(await readSnapshotHealth(binding), env);
   const data = {
     snapshotMode: isSnapshotMode(env),
     fetchedAt: new Date().toISOString(),

@@ -193,6 +193,13 @@ test -s assets/vendor/maplibre-gl/maplibre-gl.css
 node scripts/vendor-maplibre.mjs --check
 test -s assets/vendor/fontawesome/css/all.min.css
 
+# Production currently uses the public Valhalla server only (Issue #127).
+# Re-enable self-hosting later by putting VALHALLA_PRIMARY_URL back in wrangler.jsonc.
+node -e "const fs=require('fs'); const raw=fs.readFileSync('worker/wrangler.jsonc','utf8'); if(/\\\"VALHALLA_PRIMARY_URL\\\"\\s*:/.test(raw)) throw new Error('production wrangler.jsonc should omit VALHALLA_PRIMARY_URL while using the public Valhalla server'); if(!raw.includes('https://valhalla1.openstreetmap.de')) throw new Error('VALHALLA_BASE_URL missing'); console.log('valhalla production routing ok')"
+# Weekly Valhalla image rebuild is paused while GCP billing is unused.
+! grep -Eq '^[[:space:]]*schedule:' .github/workflows/valhalla-image.yml
+grep -q 'workflow_dispatch:' .github/workflows/valhalla-image.yml
+
 npm test
 
 echo "All checks passed."

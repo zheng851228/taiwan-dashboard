@@ -85,9 +85,10 @@
         }
       ],
       "vars": {
-        // Self-hosted Valhalla (VM behind a Cloudflare Tunnel, deploy/valhalla-vm/).  Called with the
-        // VALHALLA_PRIMARY_KEY secret; without it (or when it is down) the public server answers.
-        "VALHALLA_PRIMARY_URL": "https://valhalla.caotaapps.com",
+        // Zero-maintenance routing: production currently uses the public FOSSGIS server only.
+        // To re-enable a self-hosted primary later, set VALHALLA_PRIMARY_URL (and
+        // VALHALLA_PRIMARY_KEY for the VM behind a Cloudflare Tunnel, deploy/valhalla-vm/).
+        // The worker still tries that primary first and falls back to VALHALLA_BASE_URL.
         "VALHALLA_BASE_URL": "https://valhalla1.openstreetmap.de",
         "CAMERA_SOURCE_URL": "https://www.twipcam.com/api/v1/cam-list.json",
         "PROVIDER_SNAPSHOT_MODE": "kv",
