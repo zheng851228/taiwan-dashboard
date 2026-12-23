@@ -1,7 +1,9 @@
 # Valhalla 台灣路網(Cloud Run)
 
-每週一(UTC 18:23)GitHub Actions 會下載最新的台灣 OSM 資料、建置 Valhalla 圖資、做冒煙測試,
+GitHub Actions 的 **Valhalla Taiwan image** 會下載最新的台灣 OSM 資料、建置 Valhalla 圖資、做冒煙測試,
 再推到 Artifact Registry 並部署到 Cloud Run 服務 `valhalla-tw`(asia-east1,無公開存取)。
+每週一排程目前已暫停（GCP 帳單未啟用時 Push image 會失敗）；需要時用 `workflow_dispatch` 手動執行。
+相關路徑的 PR 仍會建置與測試，但不會推送或部署。
 
 ## 一次性設定
 1. 在 Google Cloud Shell 執行:`bash scripts/gcp/setup-valhalla.sh`(會先確認專案)。

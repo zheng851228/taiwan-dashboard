@@ -39,6 +39,7 @@ import {
   computeAlerts,
   notify,
   probeDue,
+  pruneRetiredValhallaState,
   runProbes,
   shouldWriteHealth
 } from './monitor.js';
@@ -192,8 +193,13 @@ export async function scheduled(event, env, ctx) {
       console.error('scheduled probes failed', error.message);
     }
   }
+  const pruned = pruneRetiredValhallaState({
+    probes,
+    alerts: previous && previous.alerts
+  }, env);
+  probes = pruned.probes;
   const observations = collectObservations({ ok, providers, probes, probesFresh: probesFresh && Boolean(probes) });
-  const { alerts: nextAlerts, events } = computeAlerts(previous && previous.alerts, observations, now.toISOString());
+  const { alerts: nextAlerts, events } = computeAlerts(pruned.alerts, observations, now.toISOString());
   healthRecord.probes = probes;
   healthRecord.alerts = await notify(env, nextAlerts, events, probes);
   summary.alerts = events.map((event) => `${event.type}:${event.component}`);

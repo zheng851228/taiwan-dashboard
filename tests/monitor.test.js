@@ -8,6 +8,7 @@ import {
   collectObservations,
   computeAlerts,
   probeDue,
+  pruneRetiredValhallaState,
   shouldWriteHealth
 } from '../worker/src/monitor.js';
 
@@ -72,6 +73,32 @@ describe('alert state', () => {
       { results: { 'valhalla:valhalla1.openstreetmap.de': { ok: false, error: 'HTTP 503' } } }
     );
     expect(text).toBe('環島路況指揮中心\n❌ 路線引擎 valhalla1.openstreetmap.de 異常（自 10-03 08:02 起）：HTTP 503\n✅ 地址搜尋 Nominatim 已恢復');
+  });
+});
+
+describe('retired Valhalla engines', () => {
+  it('drops probe results and alerts for engines that are no longer configured', () => {
+    const pruned = pruneRetiredValhallaState({
+      probes: {
+        at: 'p1',
+        results: {
+          'valhalla:valhalla.caotaapps.com': { ok: false, error: 'HTTP 530' },
+          'valhalla:valhalla.test': { ok: true },
+          'geocode:nominatim': { ok: true }
+        }
+      },
+      alerts: {
+        'valhalla:valhalla.caotaapps.com': { failures: 2, since: 'a', notified: true },
+        'provider:TDX': { failures: 1, since: 'a', notified: false }
+      }
+    }, { VALHALLA_BASE_URL: 'https://valhalla.test' });
+    expect(pruned.probes.results).toEqual({
+      'valhalla:valhalla.test': { ok: true },
+      'geocode:nominatim': { ok: true }
+    });
+    expect(pruned.alerts).toEqual({
+      'provider:TDX': { failures: 1, since: 'a', notified: false }
+    });
   });
 });
 
@@ -187,6 +214,60 @@ describe('scheduled monitoring', () => {
     await tick(122, e); // probe 3: Valhalla back
     expect(telegram.join('\n')).toContain('✅ 路線引擎 valhalla.test 已恢復');
     expect(health(kv).alerts['valhalla:valhalla.test']).toBeUndefined();
+  });
+
+  it('does not probe or alert a retired self-hosted Valhalla primary', async () => {
+    const telegram = [];
+    stubUpstreams({ telegram });
+    const kv = createKv();
+    kv.store.set(SNAPSHOT_HEALTH_KEY, {
+      value: JSON.stringify({
+        ok: true,
+        updatedAt: at(0).toISOString(),
+        probes: {
+          at: at(0).toISOString(),
+          results: {
+            'valhalla:valhalla.caotaapps.com': { ok: false, error: 'HTTP 530' },
+            'valhalla:valhalla.test': { ok: true },
+            'geocode:nominatim': { ok: true },
+            'geocode:photon': { ok: true }
+          }
+        },
+        alerts: {
+          'valhalla:valhalla.caotaapps.com': { failures: 2, since: at(0).toISOString(), notified: true }
+        }
+      }),
+      metadata: null
+    });
+    const e = env(kv, { TELEGRAM_BOT_TOKEN: '123:abc', TELEGRAM_CHAT_ID: '42' });
+
+    await tick(5, e); // probes not due: still drop the retired engine from health
+    expect(health(kv).probes.results['valhalla:valhalla.caotaapps.com']).toBeUndefined();
+    expect(health(kv).alerts['valhalla:valhalla.caotaapps.com']).toBeUndefined();
+    expect(health(kv).probes.results['valhalla:valhalla.test']).toMatchObject({ ok: true });
+
+    const probed = [];
+    vi.stubGlobal('fetch', vi.fn(async (url, init = {}) => {
+      const target = String(url);
+      if (target.includes('/route')) probed.push(new URL(target).hostname);
+      if (target.includes('twipcam')) {
+        return new Response(JSON.stringify([{ id: 'cam-1', name: '測試', lat: 25.05, lng: 121.52, roadRef: '台1線', cam_url: 'https://example.com/1.jpg', status: 'online' }]), { status: 200 });
+      }
+      if (target.startsWith('https://api.telegram.org/')) {
+        telegram.push(JSON.parse(init.body).text);
+        return new Response('{"ok":true}', { status: 200 });
+      }
+      if (target.includes('/route')) {
+        return new Response(JSON.stringify({ trip: { legs: [{ shape: '' }] } }), { status: 200 });
+      }
+      if (target.includes('nominatim')) return new Response('[{"lat":"25.04","lon":"121.51"}]', { status: 200 });
+      if (target.includes('photon')) return new Response('{"features":[{}]}', { status: 200 });
+      throw new Error('upstream down');
+    }));
+    await tick(61, e);
+    expect(probed).toEqual(['valhalla.test']);
+    expect(health(kv).probes.results['valhalla:valhalla.caotaapps.com']).toBeUndefined();
+    expect(telegram.join('\n')).not.toContain('valhalla.caotaapps.com');
   });
 
   it('without Telegram configured the alert stays pending and nothing is sent', async () => {

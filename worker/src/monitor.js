@@ -56,6 +56,36 @@ async function probeGeocoder(url, timeoutMs, isOk) {
   }
 }
 
+function activeValhallaComponents(env = {}) {
+  return new Set(valhallaEngines(env).map((engine) => `valhalla:${engine.id}`));
+}
+
+function keepActiveComponent(component, activeValhalla) {
+  return !component.startsWith('valhalla:') || activeValhalla.has(component);
+}
+
+/**
+ * Drop probe results and alerts for Valhalla engines that are no longer configured.
+ * Hourly probes otherwise carry a retired primary (for example a down self-hosted VM)
+ * forward in /v2/health and keep its alert state forever.
+ */
+export function pruneRetiredValhallaState({ probes = null, alerts = {} } = {}, env = {}) {
+  const activeValhalla = activeValhallaComponents(env);
+  let nextProbes = probes;
+  if (probes && probes.results) {
+    const results = {};
+    Object.entries(probes.results).forEach(([component, result]) => {
+      if (keepActiveComponent(component, activeValhalla)) results[component] = result;
+    });
+    nextProbes = { ...probes, results };
+  }
+  const nextAlerts = {};
+  Object.entries(alerts || {}).forEach(([component, state]) => {
+    if (keepActiveComponent(component, activeValhalla)) nextAlerts[component] = state;
+  });
+  return { probes: nextProbes, alerts: nextAlerts };
+}
+
 /** One probe per Valhalla engine and per geocoder, run in parallel. */
 export async function runProbes(env, now, timeoutMs = 20000) {
   const results = {};

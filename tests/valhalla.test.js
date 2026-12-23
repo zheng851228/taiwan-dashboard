@@ -46,6 +46,19 @@ describe('Valhalla engine chain', () => {
     expect(valhallaEngines({}).map((engine) => engine.id)).toEqual(['valhalla1.openstreetmap.de']);
   });
 
+  it('uses only the public server when VALHALLA_PRIMARY_URL is unset', async () => {
+    const calls = [];
+    vi.stubGlobal('fetch', vi.fn(async (url) => {
+      calls.push(new URL(url).hostname);
+      return json({ trip: { legs: [{}] } });
+    }));
+    const env = { VALHALLA_BASE_URL: 'https://valhalla1.openstreetmap.de' };
+    expect(valhallaEngines(env).map((engine) => engine.id)).toEqual(['valhalla1.openstreetmap.de']);
+    const result = await valhallaPost('/route', {}, env);
+    expect(result.engine).toBe('valhalla1.openstreetmap.de');
+    expect(calls).toEqual(['valhalla1.openstreetmap.de']);
+  });
+
   it('falls back on 5xx and skips the failed engine while its breaker is open', async () => {
     const calls = [];
     vi.stubGlobal('fetch', vi.fn(async (url) => {

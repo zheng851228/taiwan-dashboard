@@ -26,7 +26,7 @@
 ## Worker（`worker/`）
 
 - Cloudflare Worker，設定在 `worker/wrangler.jsonc`，分 `staging`、`production` 兩個環境。
-- 路線：`worker/src/valhalla.js` 依序嘗試自架 Valhalla（`VALHALLA_PRIMARY_URL`，VM 經 Cloudflare Tunnel）再退回公共伺服器；`worker/src/providers.js` 的 `traceRouteAttributes` 把路線對應到道路，供 `conditions.js`、`rules.js` 使用。
+- 路線：正式環境目前直接使用公共 `VALHALLA_BASE_URL`（`https://valhalla1.openstreetmap.de`）。`worker/src/valhalla.js` 仍支援可選的自架優先引擎（`VALHALLA_PRIMARY_URL`）再退回公共伺服器；重新啟用時把該變數加回 `worker/wrangler.jsonc` 即可。`worker/src/providers.js` 的 `traceRouteAttributes` 把路線對應到道路，供 `conditions.js`、`rules.js` 使用。
 - 單元測試用 `vi.stubGlobal('fetch', …)` 模擬上游；不要在測試裡打真實 API。
 
 ## 驗證
