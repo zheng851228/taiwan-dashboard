@@ -1,6 +1,49 @@
+import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { resetValhallaBreakers, valhallaEngines, valhallaPost } from '../worker/src/valhalla.js';
 import { clearIdTokenCache, signServiceAccountJwt } from '../worker/src/gcp-auth.js';
+
+function stripJsoncComments(text) {
+  let out = '';
+  let i = 0;
+  let inString = false;
+  let quote = '';
+  while (i < text.length) {
+    const c = text[i];
+    const next = text[i + 1];
+    if (inString) {
+      out += c;
+      if (c === '\\') {
+        out += next || '';
+        i += 2;
+        continue;
+      }
+      if (c === quote) inString = false;
+      i += 1;
+      continue;
+    }
+    if (c === '"' || c === "'") {
+      inString = true;
+      quote = c;
+      out += c;
+      i += 1;
+      continue;
+    }
+    if (c === '/' && next === '/') {
+      while (i < text.length && text[i] !== '\n') i += 1;
+      continue;
+    }
+    if (c === '/' && next === '*') {
+      i += 2;
+      while (i < text.length && !(text[i] === '*' && text[i + 1] === '/')) i += 1;
+      i += 2;
+      continue;
+    }
+    out += c;
+    i += 1;
+  }
+  return out;
+}
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -44,6 +87,26 @@ describe('Valhalla engine chain', () => {
       ['extra.example', null]
     ]);
     expect(valhallaEngines({}).map((engine) => engine.id)).toEqual(['valhalla1.openstreetmap.de']);
+  });
+
+  it('production currently routes through the public Valhalla server only', () => {
+    const config = JSON.parse(stripJsoncComments(readFileSync(new URL('../worker/wrangler.jsonc', import.meta.url), 'utf8')));
+    const production = config.env.production.vars;
+    expect(production.VALHALLA_PRIMARY_URL).toBeUndefined();
+    expect(production.VALHALLA_BASE_URL).toBe('https://valhalla1.openstreetmap.de');
+    expect(valhallaEngines(production).map((engine) => engine.id)).toEqual(['valhalla1.openstreetmap.de']);
+  });
+
+  it('without VALHALLA_PRIMARY_URL, routing never calls the retired self-hosted host', async () => {
+    const calls = [];
+    vi.stubGlobal('fetch', vi.fn(async (url) => {
+      calls.push(new URL(url).hostname);
+      return json({ trip: { legs: [{}] } });
+    }));
+    const result = await valhallaPost('/route', {}, { VALHALLA_BASE_URL: 'https://valhalla1.openstreetmap.de' });
+    expect(result.engine).toBe('valhalla1.openstreetmap.de');
+    expect(calls).toEqual(['valhalla1.openstreetmap.de']);
+    expect(calls).not.toContain('valhalla.caotaapps.com');
   });
 
   it('falls back on 5xx and skips the failed engine while its breaker is open', async () => {
@@ -168,6 +231,18 @@ describe('Valhalla engine chain', () => {
     )));
     const result = await valhallaPost('/route', {}, { VALHALLA_PRIMARY_URL: 'https://valhalla.caotaapps.com', VALHALLA_PRIMARY_KEY: 'wrong', VALHALLA_BASE_URL: 'https://public.test' });
     expect(result.engine).toBe('public.test');
+  });
+
+  it('keeps the optional primary engine when VALHALLA_PRIMARY_URL is set again', () => {
+    const engines = valhallaEngines({
+      VALHALLA_PRIMARY_URL: 'https://valhalla.caotaapps.com',
+      VALHALLA_PRIMARY_KEY: 's3cret',
+      VALHALLA_BASE_URL: 'https://valhalla1.openstreetmap.de'
+    });
+    expect(engines.map((engine) => [engine.id, engine.primary || false])).toEqual([
+      ['valhalla.caotaapps.com', true],
+      ['valhalla1.openstreetmap.de', false]
+    ]);
   });
 
   it('signs a JWT whose expiry is one hour after issue', async () => {

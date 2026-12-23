@@ -57,7 +57,7 @@ Browser **不應**：
 
 Worker 主要負責：
 
-- 呼叫 Valhalla 建立路線與取得道路屬性。
+- 呼叫 Valhalla 建立路線與取得道路屬性。目前 production 直接使用公共 Valhalla；若設定 `VALHALLA_PRIMARY_URL`，則先試自架引擎再退回公共伺服器。
 - 依牌照類型驗證道路通行資格。
 - 遇到禁行或無法確認路段時進行保守處理與必要的重算。
 - 存取、正規化並整合 TDX、THB、CWA、CCTV 等資料。

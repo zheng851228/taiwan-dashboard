@@ -8,6 +8,7 @@ import {
   collectObservations,
   computeAlerts,
   probeDue,
+  pruneRetiredHealth,
   shouldWriteHealth
 } from '../worker/src/monitor.js';
 
@@ -64,6 +65,30 @@ describe('alert state', () => {
       'provider:CCTV': { ok: true, fresh: true },
       'valhalla:a.test': { ok: false, fresh: false }
     });
+  });
+
+  it('drops alerts and probe results for engines that are no longer configured', () => {
+    const pruned = pruneRetiredHealth({
+      alerts: {
+        'valhalla:valhalla.caotaapps.com': { failures: 2, since: 'a', notified: true },
+        'valhalla:valhalla.test': { failures: 1, since: 'b', notified: false },
+        'provider:TDX': { failures: 2, since: 'c', notified: true }
+      },
+      probes: {
+        at: 'p1',
+        results: {
+          'valhalla:valhalla.caotaapps.com': { ok: false, error: 'HTTP 530' },
+          'valhalla:valhalla.test': { ok: true },
+          'geocode:nominatim': { ok: true }
+        }
+      }
+    }, { VALHALLA_BASE_URL: 'https://valhalla.test' });
+    expect(pruned.alerts['valhalla:valhalla.caotaapps.com']).toBeUndefined();
+    expect(pruned.alerts['valhalla:valhalla.test']).toMatchObject({ failures: 1 });
+    expect(pruned.alerts['provider:TDX']).toMatchObject({ failures: 2 });
+    expect(pruned.probes.results['valhalla:valhalla.caotaapps.com']).toBeUndefined();
+    expect(pruned.probes.results['valhalla:valhalla.test']).toMatchObject({ ok: true });
+    expect(pruned.probes.results['geocode:nominatim']).toMatchObject({ ok: true });
   });
 
   it('writes a readable Traditional Chinese message', () => {
@@ -187,6 +212,36 @@ describe('scheduled monitoring', () => {
     await tick(122, e); // probe 3: Valhalla back
     expect(telegram.join('\n')).toContain('✅ 路線引擎 valhalla.test 已恢復');
     expect(health(kv).alerts['valhalla:valhalla.test']).toBeUndefined();
+  });
+
+  it('does not probe or keep alerting a retired self-hosted Valhalla primary', async () => {
+    stubUpstreams();
+    const kv = createKv();
+    kv.store.set(SNAPSHOT_HEALTH_KEY, {
+      value: JSON.stringify({
+        ok: true,
+        updatedAt: at(0).toISOString(),
+        probes: {
+          at: at(0).toISOString(),
+          results: {
+            'valhalla:valhalla.caotaapps.com': { ok: false, error: 'HTTP 530' },
+            'valhalla:valhalla.test': { ok: true }
+          }
+        },
+        alerts: {
+          'valhalla:valhalla.caotaapps.com': { failures: 2, since: at(0).toISOString(), notified: true }
+        }
+      })
+    });
+    const telegram = [];
+    const e = env(kv, { TELEGRAM_BOT_TOKEN: '123:abc', TELEGRAM_CHAT_ID: '42' });
+    stubUpstreams({ telegram });
+    await tick(5, e);
+    const calls = globalThis.fetch.mock.calls.map((call) => String(call[0]));
+    expect(calls.some((url) => url.includes('valhalla.caotaapps.com'))).toBe(false);
+    expect(health(kv).alerts['valhalla:valhalla.caotaapps.com']).toBeUndefined();
+    expect(health(kv).probes.results['valhalla:valhalla.caotaapps.com']).toBeUndefined();
+    expect(telegram.join('\n')).not.toContain('valhalla.caotaapps.com');
   });
 
   it('without Telegram configured the alert stays pending and nothing is sent', async () => {

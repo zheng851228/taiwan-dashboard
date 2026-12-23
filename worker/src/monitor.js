@@ -39,6 +39,44 @@ export function probeDue(previous, now) {
   return !Number.isFinite(at) || now.getTime() - at >= PROBE_INTERVAL_MS - PROBE_SLACK_MS;
 }
 
+function isProbeComponent(component) {
+  return component.startsWith('valhalla:') || component.startsWith('geocode:');
+}
+
+/** Probe components that match the engines currently configured on this Worker. */
+export function activeProbeComponents(env = {}) {
+  return new Set([
+    ...valhallaEngines(env).map((engine) => `valhalla:${engine.id}`),
+    'geocode:nominatim',
+    'geocode:photon'
+  ]);
+}
+
+/**
+ * Drop alerts and probe results for routing / geocoding engines that are no longer
+ * configured.  Used when production turns off a self-hosted Valhalla primary so
+ * /v2/health and Telegram stop reporting that retired host.
+ */
+export function pruneRetiredHealth(record, env = {}) {
+  if (!record || typeof record !== 'object') return record;
+  const active = activeProbeComponents(env);
+  const alerts = {};
+  Object.entries(record.alerts || {}).forEach(([component, state]) => {
+    if (isProbeComponent(component) && !active.has(component)) return;
+    alerts[component] = state;
+  });
+  let probes = record.probes;
+  if (probes && probes.results) {
+    const results = {};
+    Object.entries(probes.results).forEach(([component, result]) => {
+      if (isProbeComponent(component) && !active.has(component)) return;
+      results[component] = result;
+    });
+    probes = { ...probes, results };
+  }
+  return { ...record, alerts, probes };
+}
+
 async function probeGeocoder(url, timeoutMs, isOk) {
   const started = Date.now();
   const controller = new AbortController();

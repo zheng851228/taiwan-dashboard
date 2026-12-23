@@ -1,8 +1,8 @@
 name: Valhalla Taiwan image
 
 on:
-  schedule:
-    - cron: '23 18 * * 1' # Mondays 18:23 UTC
+  # Weekly rebuild paused (Issue #127): GCP billing is disabled, so the Monday image push fails.
+  # Restore a schedule trigger here after billing is back and image pushes should resume.
   workflow_dispatch:
   pull_request:
     paths:

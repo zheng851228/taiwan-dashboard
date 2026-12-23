@@ -1,7 +1,9 @@
 # Valhalla 台灣路網(Cloud Run)
 
-每週一(UTC 18:23)GitHub Actions 會下載最新的台灣 OSM 資料、建置 Valhalla 圖資、做冒煙測試,
+GitHub Actions 的 **Valhalla Taiwan image** 會下載最新的台灣 OSM 資料、建置 Valhalla 圖資、做冒煙測試,
 再推到 Artifact Registry 並部署到 Cloud Run 服務 `valhalla-tw`(asia-east1,無公開存取)。
+每週排程目前暫停（Issue #127：GCP 帳單未啟用，Push image 會失敗）；需要時用 `workflow_dispatch` 手動執行,
+或在修改 `deploy/valhalla/**` 的 PR 上跑建置與冒煙測試。
 
 ## 一次性設定
 1. 在 Google Cloud Shell 執行:`bash scripts/gcp/setup-valhalla.sh`(會先確認專案)。
@@ -32,7 +34,7 @@ Worker 每 5 分鐘檢查路況/天氣/攝影機資料源,每小時實測一次�
 ## Worker 相關設定一覽
 | 名稱 | 類型 | 用途 |
 |---|---|---|
-| `VALHALLA_PRIMARY_URL` | 變數 | Cloud Run 服務網址;未設定時只用公開的 FOSSGIS 伺服器 |
+| `VALHALLA_PRIMARY_URL` | 變數 | 自架引擎網址;未設定時只用公開的 FOSSGIS 伺服器。目前 production 未設定 |
 | `VALHALLA_BASE_URL` | 變數 | 公開備援(預設 FOSSGIS),永遠保留 |
 | `VALHALLA_PRIMARY_KEY` | secret | 自架 VM（Cloudflare Tunnel）用的共用密鑰；有設定時優先於 GCP 金鑰，見 ../valhalla-vm/ |
 | `GCP_SERVICE_ACCOUNT_KEY` | secret | 呼叫 Cloud Run 用的 invoker 金鑰(JSON) |
