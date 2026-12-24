@@ -3,7 +3,7 @@ import worker, {
   isCachedConditionsFresh,
   mergeLastKnownConditions
 } from '../worker/src/index.js';
-import { encodePolyline6 } from '../worker/src/polyline.js';
+import { decodePolyline6, encodePolyline6 } from '../worker/src/polyline.js';
 
 const env = { USE_FIXTURES: 'true' };
 
@@ -96,6 +96,101 @@ describe('Worker v2 fixture API', () => {
     const body = await response.json();
     expect(response.status).toBe(400);
     expect(body.data).toBeNull();
+  });
+
+  it('returns a Traditional Chinese 400 when white-plate routing exceeds Valhalla 200 km', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (url) => {
+      if (String(url).endsWith('/route')) {
+        return new Response(JSON.stringify({
+          error_code: 154,
+          error: 'Path distance exceeds the max distance limit: 200000 meters',
+          status_code: 400,
+          status: 'Bad Request'
+        }), { status: 400, headers: { 'Content-Type': 'application/json' } });
+      }
+      return new Response('{}', { status: 404 });
+    }));
+
+    const response = await worker.fetch(new Request('https://worker.test/v2/routes', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        locations: [
+          { lat: 25.0478, lng: 121.517, type: 'break' },
+          { lat: 22.6394, lng: 120.3023, type: 'break' }
+        ],
+        vehicle: { type: 'motorcycle', plate: 'white' },
+        preferences: { strategy: 'balanced' }
+      })
+    }), { USE_FIXTURES: 'false', VALHALLA_BASE_URL: 'https://valhalla1.openstreetmap.de' });
+    const body = await response.json();
+
+    expect(response.status).toBe(400);
+    expect(body.status).toBe('error');
+    expect(body.message).toBe('單段路線超過 200 公里上限。請將行程拆成多段，或加入中途停靠點後再規劃。');
+    expect(body.message).not.toMatch(/Path distance exceeds|HTTP 400 from/);
+    expect(body.data).toBeNull();
+  });
+
+  it('returns a southbound long-distance car route when a middle trace chunk duplicates endpoints', async () => {
+    const geometry = [
+      [25.0478, 121.517],
+      [24.1477, 120.6736],
+      [23.4801, 120.4491],
+      [22.6394, 120.3023]
+    ];
+    const shape = encodePolyline6(geometry);
+    vi.stubGlobal('fetch', vi.fn(async (url, options) => {
+      if (String(url).endsWith('/route')) {
+        return new Response(JSON.stringify({
+          trip: {
+            summary: { length: 350.9, time: 14400 },
+            legs: [{ shape, summary: { length: 350.9, time: 14400 } }]
+          }
+        }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+      }
+      if (String(url).endsWith('/trace_attributes')) {
+        const payload = JSON.parse(options.body);
+        const chunk = decodePolyline6(payload.encoded_polyline);
+        const matched = chunk.length === 2
+          ? [chunk[0], chunk[0], chunk[1], chunk[1]]
+          : chunk;
+        return new Response(JSON.stringify({
+          shape: encodePolyline6(matched),
+          edges: [{
+            names: ['國道1號'],
+            way_id: 1,
+            road_class: 'motorway',
+            use: 'road',
+            forward: true,
+            traversability: 'both',
+            length: 100,
+            begin_shape_index: 0,
+            end_shape_index: matched.length - 1
+          }]
+        }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+      }
+      return new Response('{}', { status: 404 });
+    }));
+
+    const response = await worker.fetch(new Request('https://worker.test/v2/routes', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        locations: [
+          { lat: 25.0478, lng: 121.517, type: 'break' },
+          { lat: 22.6394, lng: 120.3023, type: 'break' }
+        ],
+        vehicle: { type: 'car' },
+        preferences: { strategy: 'balanced' }
+      })
+    }), { USE_FIXTURES: 'false', VALHALLA_BASE_URL: 'https://valhalla.test' });
+    const body = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(body.status).toBe('ok');
+    expect(body.data.distanceKm).toBe(350.9);
+    expect(body.data.geometry.coordinates.length).toBeGreaterThan(2);
   });
 
   it('rejects oversized geocode queries before calling an upstream service', async () => {

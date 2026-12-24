@@ -145,6 +145,23 @@ describe('Valhalla engine chain', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
+  it('maps a max-distance 400 into a Traditional Chinese client error', async () => {
+    const fetchMock = vi.fn(async () => json({
+      error_code: 154,
+      error: 'Path distance exceeds the max distance limit: 200000 meters',
+      status_code: 400,
+      status: 'Bad Request'
+    }, 400));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(valhallaPost('/route', {}, { VALHALLA_BASE_URL: 'https://valhalla1.openstreetmap.de' }))
+      .rejects.toMatchObject({
+        status: 400,
+        message: '單段路線超過 200 公里上限。請將行程拆成多段，或加入中途停靠點後再規劃。'
+      });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
   it('reports every engine when all of them fail', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => json({}, 502)));
     await expect(valhallaPost('/route', {}, { VALHALLA_BASE_URL: 'https://a.test', VALHALLA_FALLBACK_URLS: 'https://b.test' }))

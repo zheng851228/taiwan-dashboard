@@ -25,6 +25,19 @@ function trimUrl(url) {
   return String(url || '').trim().replace(/\/+$/, '');
 }
 
+function maxDistanceLimitMeters(detail) {
+  const match = String(detail || '').match(/Path distance exceeds the max distance limit:\s*(\d+)\s*meters/i);
+  if (!match) return null;
+  const meters = Number(match[1]);
+  return Number.isFinite(meters) && meters > 0 ? meters : null;
+}
+
+function maxDistanceClientMessage(meters) {
+  const kilometers = meters / 1000;
+  const label = Number.isInteger(kilometers) ? String(kilometers) : String(Math.round(kilometers));
+  return `單段路線超過 ${label} 公里上限。請將行程拆成多段，或加入中途停靠點後再規劃。`;
+}
+
 function engineId(url) {
   try {
     return new URL(url).hostname;
@@ -98,6 +111,12 @@ async function postToEngine(engine, path, body, env, timeoutMs) {
         detail = parsed.error || parsed.message || parsed.error_code || detail;
       } catch {
         // keep the bounded text
+      }
+      const maxDistanceMeters = maxDistanceLimitMeters(detail);
+      if (response.status === 400 && maxDistanceMeters) {
+        const error = new Error(maxDistanceClientMessage(maxDistanceMeters));
+        error.status = 400;
+        throw error;
       }
       const error = new Error(`HTTP ${response.status} from ${engine.id}${detail ? `: ${detail}` : ''}`);
       error.status = response.status;

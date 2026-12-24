@@ -1,4 +1,4 @@
-import { encodePolyline6, haversineKm, mergeLegShapes } from './polyline.js';
+import { decodePolyline6, encodePolyline6, haversineKm, mergeLegShapes } from './polyline.js';
 import { classifyRoadEvent, roadEventIdentity } from './road-events.js';
 import { validateRouteEdges } from './rules.js';
 import { assertSnapshotHonestForWrite } from './snapshot-honesty.js';
@@ -142,14 +142,19 @@ export async function traceRouteAttributes(route, costing, env) {
           'edge.traversability',
           'edge.length',
           'edge.begin_shape_index',
-          'edge.end_shape_index'
+          'edge.end_shape_index',
+          // walk_or_snap may duplicate chunk endpoints, so edge indices refer to
+          // the matched shape rather than the encoded input.  Request it and
+          // remap before coverage checks.
+          'shape'
         ]
       }
     }, env, { timeoutMs: 20000, prefer: route.engine || null });
-    const chunkEdges = Array.isArray(result.edges) ? result.edges : [];
-    if (!chunkEdges.length) {
+    const rawEdges = Array.isArray(result.edges) ? result.edges : [];
+    if (!rawEdges.length) {
       throw new Error(`Valhalla trace_attributes returned no road edges for chunk ${chunk.startShapeIndex}`);
     }
+    const chunkEdges = remapTraceEdgesToInputShape(rawEdges, chunk.geometry, result.shape);
     assertTraceCoverage(
       chunkEdges,
       chunk.geometry.length,
@@ -188,6 +193,75 @@ function terminalStubSegments(geometry) {
     segments += 1;
   }
   return segments;
+}
+
+const SHAPE_POINT_EPSILON = 1e-6;
+
+function sameShapePoint(a, b) {
+  return Array.isArray(a)
+    && Array.isArray(b)
+    && Math.abs(Number(a[0]) - Number(b[0])) <= SHAPE_POINT_EPSILON
+    && Math.abs(Number(a[1]) - Number(b[1])) <= SHAPE_POINT_EPSILON;
+}
+
+// Map each matched-shape index onto the input chunk.  Duplicate consecutive
+// vertices (Valhalla snapping the same endpoint twice) collapse onto one input
+// point; any other mismatch leaves the original indices for the strict checker.
+export function alignMatchedShapeIndices(inputGeometry, matchedGeometry) {
+  if (!Array.isArray(inputGeometry) || inputGeometry.length < 2) return null;
+  if (!Array.isArray(matchedGeometry) || matchedGeometry.length < 2) return null;
+  const map = new Array(matchedGeometry.length);
+  let inputIndex = 0;
+  for (let matchedIndex = 0; matchedIndex < matchedGeometry.length; matchedIndex += 1) {
+    const point = matchedGeometry[matchedIndex];
+    if (inputIndex < inputGeometry.length && sameShapePoint(point, inputGeometry[inputIndex])) {
+      map[matchedIndex] = inputIndex;
+      const nextMatched = matchedGeometry[matchedIndex + 1];
+      const duplicated = Boolean(nextMatched && sameShapePoint(nextMatched, point));
+      if (!duplicated && inputIndex < inputGeometry.length - 1) inputIndex += 1;
+      continue;
+    }
+    if (
+      matchedIndex > 0
+      && sameShapePoint(point, matchedGeometry[matchedIndex - 1])
+      && Number.isInteger(map[matchedIndex - 1])
+    ) {
+      map[matchedIndex] = map[matchedIndex - 1];
+      continue;
+    }
+    return null;
+  }
+  if (map[matchedGeometry.length - 1] !== inputGeometry.length - 1) return null;
+  return map;
+}
+
+function remapMatchedIndex(index, indexMap, matchedLength, inputLength) {
+  if (!Number.isInteger(index)) return index;
+  // Preserve the existing terminal-exclusive allowance after remapping.
+  if (index === matchedLength) return inputLength;
+  if (index < 0 || index >= indexMap.length) return index;
+  return indexMap[index];
+}
+
+function remapTraceEdgesToInputShape(edges, inputGeometry, encodedMatchedShape) {
+  if (!encodedMatchedShape) return edges;
+  let matchedGeometry;
+  try {
+    matchedGeometry = decodePolyline6(encodedMatchedShape);
+  } catch {
+    return edges;
+  }
+  const indexMap = alignMatchedShapeIndices(inputGeometry, matchedGeometry);
+  if (!indexMap) return edges;
+  return edges.map((edge) => {
+    const rawBegin = Number(edge.begin_shape_index ?? edge.beginShapeIndex ?? 0);
+    const rawEnd = Number(edge.end_shape_index ?? edge.endShapeIndex ?? rawBegin);
+    return {
+      ...edge,
+      begin_shape_index: remapMatchedIndex(rawBegin, indexMap, matchedGeometry.length, inputGeometry.length),
+      end_shape_index: remapMatchedIndex(rawEnd, indexMap, matchedGeometry.length, inputGeometry.length)
+    };
+  });
 }
 
 function assertTraceCoverage(edges, geometryLength, startShapeIndex, maxTrailingUncoveredSegments = 0) {
