@@ -26,6 +26,7 @@ node --check js/maplibre-condition-layer.js
 node --check js/maplibre-mountain-layer.js
 node --check js/mountain-routes-data.js
 node --check js/mountain-routes.js
+node --check js/traffic-dashboard.js
 node --check js/desktop-dashboard.js
 node --check js/desktop-layout.js
 node --check js/map-provider-config.js
