@@ -24,6 +24,8 @@
     cameraPreset: Storage.get(CAMERA_PREF_KEY, 'solid'),
     basemap: Storage.get(BASEMAP_PREF_KEY, 'satellite') === 'satellite' ? 'satellite' : 'dark',
     routeCameras: [],
+    mountainCameras: [],
+    mountainPreview: false,
     vehicle: { mode: 'motorcycle', plate: 'white' },
     cctvIndex: 0,
     layout: null
@@ -282,6 +284,7 @@
   }
 
   function routeCameras() {
+    if (state.mountainPreview) return uniqueCameras(state.mountainCameras);
     var globalRouteCameras = state.routeCameras.slice();
     var conditionCameras = state.sections.reduce(function(result, section) {
       return result.concat(section.cameras || []);
@@ -290,7 +293,7 @@
   }
 
   function syncCameraCount() {
-    var hasRoute = Boolean(AppState.activeRoute);
+    var hasRoute = Boolean(AppState.activeRoute) || state.mountainPreview;
     var count = hasRoute ? routeCameras().length : 0;
     text('desktop-camera-count', hasRoute ? count + ' 支' : '--');
     var routeStatus = Dom.byId('js-route-status');
@@ -316,7 +319,9 @@
     if (!camera) {
       // 降級 UX（行動 7）：誠實的缺席——載入失敗 vs 沿線本來就沒影像，文案不同
       if (media) {
-        if (window.SnapshotHonesty) {
+        if (state.mountainPreview) {
+          media.innerHTML = '<i class="fa-solid fa-camera"></i><span>這條跑山路線目前沒有對到沿線影像</span>';
+        } else if (window.SnapshotHonesty) {
           var emptyKind = (window.Data && window.Data.camsState === 'error') ? 'cams-error' : 'cams-empty';
           media.innerHTML = window.SnapshotHonesty.noticeHtml(emptyKind);
         } else {
@@ -352,7 +357,7 @@
         media.innerHTML = '<i class="fa-solid fa-camera"></i><span>此攝影機沒有影像來源</span>';
       }
     }
-    text('desktop-cctv-status', camera.status === 'offline' ? '離線' : '沿線影像');
+    text('desktop-cctv-status', camera.status === 'offline' ? '離線' : (state.mountainPreview ? '跑山沿線' : '沿線影像'));
     text('desktop-cctv-name', (camera.name || '沿途攝影機') + ' · ' + (state.cctvIndex + 1) + '/' + cameras.length);
     if (open) open.disabled = false;
     if (prev) prev.disabled = cameras.length < 2;
@@ -735,6 +740,7 @@
     syncHeader();
   });
     Bus.on('route:updated', function(payload) {
+      state.mountainPreview = false;
       state.routeCameras = (payload && payload.cams || []).slice();
       syncHeader();
       state.cctvIndex = 0;
@@ -753,6 +759,14 @@
       state.selectedOrder = Number(order);
       renderContext();
       renderRouteIntelligence(AppState.routeConditions);
+    });
+    Bus.on('mountain-preview:updated', function(payload) {
+      state.mountainPreview = Boolean(payload && payload.route);
+      state.mountainCameras = (payload && payload.cams || []).slice();
+      state.cctvIndex = 0;
+      syncCameraCount();
+      if (state.renderer) state.renderer.drawCameras(routeCameras());
+      renderCctv();
     });
     Bus.on('route:cleared', function() {
       state.routeCameras = [];

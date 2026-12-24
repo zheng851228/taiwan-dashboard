@@ -38,7 +38,7 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; worker-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; connect-src 'self' https://taiwan-dashboard-api-production.lucky851228.workers.dev https://taiwan-dashboard-api-staging.lucky851228.workers.dev http://localhost:8787 http://127.0.0.1:8787 http://localhost:8790 http://127.0.0.1:8790 https://*.basemaps.cartocdn.com https://tiles.mapterhorn.com https://api.maptiler.com https://tiles.openfreemap.org; frame-src https://www.youtube-nocookie.com https://www.youtube.com; object-src 'none'; base-uri 'self'; form-action 'self';" />
   <link rel="stylesheet" href="css/tailwind.generated.css?v=45" />
   <link rel="stylesheet" href="assets/vendor/fontawesome/css/all.min.css" />
-  <link rel="stylesheet" href="css/style.css?v=45" />
+  <link rel="stylesheet" href="css/style.css?v=48" />
 </head>
 <body class="text-slate-100" data-route-state="empty">
 <!-- Style-failure sentinels: the card markup is injected by renderStyleRecoveryOverlays()
@@ -474,6 +474,7 @@
     <button id="desktop-map-3d" type="button">3D 地形</button>
     <button id="desktop-map-basemap" type="button" title="切換衛星／深色底圖">底圖</button>
     <button id="desktop-camera-toggle" type="button" aria-expanded="false" aria-controls="desktop-camera-popover">視角</button>
+    <button id="desktop-mountain-toggle" type="button" aria-pressed="false" aria-expanded="false" aria-controls="mountain-routes-panel">跑山路線</button>
     <div id="desktop-camera-popover" class="desktop-camera-popover hidden" role="menu" aria-label="3D 視角選擇">
       <button type="button" class="desktop-camera-preset" data-camera-preset="birdseye" role="menuitem">鳥瞰</button>
       <button type="button" class="desktop-camera-preset" data-camera-preset="solid" role="menuitem">立體</button>
@@ -503,7 +504,25 @@
       class="map-btn w-11 h-11 glass rounded-full shadow-2xl flex items-center justify-center text-orange-500 active:scale-90 transition-all">
       <i class="fa-solid fa-location-crosshairs text-lg" aria-hidden="true"></i>
     </button>
+    <button id="js-mountain-toggle" type="button" aria-label="顯示熱門跑山路線" title="熱門跑山路線" aria-pressed="false" aria-expanded="false" aria-controls="mountain-routes-panel"
+      class="map-btn mountain-toggle-btn w-11 h-11 glass rounded-full shadow-2xl flex items-center justify-center text-slate-300 active:scale-90 transition-all">
+      <i class="fa-solid fa-road text-lg" aria-hidden="true"></i>
+    </button>
   </div>
+
+  <aside id="mountain-routes-panel" class="mountain-routes-panel hidden" hidden aria-label="熱門跑山路線">
+    <div class="mountain-routes-head">
+      <div>
+        <strong>熱門跑山路線</strong>
+        <span>點選路線可看沿線即時影像</span>
+      </div>
+      <button id="mountain-routes-close" type="button" class="icon-btn ghost" aria-label="關閉跑山路線列表">
+        <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+      </button>
+    </div>
+    <div id="mountain-routes-list" class="mountain-routes-list"></div>
+    <div id="mountain-route-detail" class="mountain-route-detail hidden"></div>
+  </aside>
 
   <div id="nearby-panel" class="dock-panel hidden absolute bottom-[8.5rem] left-4 z-[500] w-72 glass rounded-3xl shadow-2xl overflow-hidden">
     <div class="dock-panel-head flex items-center justify-between px-4 py-3 border-b border-white/10">
@@ -843,8 +862,8 @@
 
 </div>
 
-<script src="js/dist/app.js?v=dc45d7b"></script>
-<script src="js/dist/app2.js?v=dc45d7b"></script>
+<script src="js/dist/app.js?v=82e1f98"></script>
+<script src="js/dist/app2.js?v=82e1f98"></script>
 
 </body>
 </html>

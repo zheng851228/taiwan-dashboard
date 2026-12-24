@@ -64,6 +64,9 @@ const APP_FILES_B = [
   'js/maplibre-camera-layer.js',
   'js/maplibre-route-layer.js',
   'js/maplibre-condition-layer.js',
+  'js/maplibre-mountain-layer.js',
+  'js/mountain-routes-data.js',
+  'js/mountain-routes.js',
   'js/pwa.js',
 ];
 
