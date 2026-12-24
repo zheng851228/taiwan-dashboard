@@ -145,6 +145,10 @@
       });
     },
 
+    loadHealth: function() {
+      return requestJson(Config.WORKER_BASE + '/v2/health', null, 'health');
+    },
+
     loadWeather: function() {
       setDataStatus('weather', 'loading');
       return requestJson(Config.WORKER_BASE + '/v2/weather', null, 'weather')
@@ -214,8 +218,9 @@
       });
     },
 
-    createRoute: function(locations, vehicle, preferences) {
-      setDataStatus('route', 'loading');
+    createRoute: function(locations, vehicle, preferences, options) {
+      var silent = Boolean(options && options.silent);
+      if (!silent) setDataStatus('route', 'loading');
       return requestJsonWithNetworkRetry(Config.WORKER_BASE + '/v2/routes', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -227,16 +232,17 @@
           preferences: preferences || { strategy: 'balanced' }
         })
       }, 'route', '\u8def\u7dda\u670d\u52d9\u9023\u7dda\u4e0d\u7a69\u5b9a\uff0c\u8acb\u78ba\u8a8d\u7db2\u8def\u5f8c\u518d\u8a66\u4e00\u6b21\u3002').then(function(payload) {
-        setDataStatus('route', 'ready', payload.updatedAt);
+        if (!silent) setDataStatus('route', 'ready', payload.updatedAt);
         return payload;
       }).catch(function(err) {
-        setDataStatus('route', 'error');
+        if (!silent) setDataStatus('route', 'error');
         throw err;
       });
     },
 
-    loadRouteConditions: function(routeId, forceRefresh) {
-      setDataStatus('conditions', 'loading');
+    loadRouteConditions: function(routeId, forceRefresh, options) {
+      var silent = Boolean(options && options.silent);
+      if (!silent) setDataStatus('conditions', 'loading');
       var suffix = forceRefresh ? '?refresh=1' : '';
       return requestJsonWithTimeout(
         Config.WORKER_BASE + '/v2/routes/' + encodeURIComponent(routeId) + '/conditions' + suffix,
@@ -246,10 +252,10 @@
       )
         .then(function(payload) {
           var sections = payload.data && Array.isArray(payload.data.sections) ? payload.data.sections : [];
-          setDataStatus('conditions', sections.length ? 'ready' : 'empty', payload.updatedAt);
+          if (!silent) setDataStatus('conditions', sections.length ? 'ready' : 'empty', payload.updatedAt);
           return payload;
         }).catch(function(err) {
-          setDataStatus('conditions', 'error');
+          if (!silent) setDataStatus('conditions', 'error');
           throw err;
         });
     },

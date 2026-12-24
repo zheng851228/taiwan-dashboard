@@ -67,6 +67,7 @@ const APP_FILES_B = [
   'js/maplibre-mountain-layer.js',
   'js/mountain-routes-data.js',
   'js/mountain-routes.js',
+  'js/traffic-dashboard.js',
   'js/pwa.js',
 ];
 

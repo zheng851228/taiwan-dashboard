@@ -167,6 +167,7 @@ test('desktop traffic browser keeps the filter shell above cards without coverin
 
   const filter = page.locator('#pg-list .list-filter-shell');
   const firstCard = page.locator('#pg-list .cam-card').first();
+  await firstCard.scrollIntoViewIfNeeded();
   await expect(firstCard).toBeVisible();
   const layout = await page.evaluate(() => {
     const shell = document.querySelector('#pg-list .list-filter-shell');

@@ -512,6 +512,104 @@ body.light .desktop-disclaimer {
 /* English eyebrows are gone: the Chinese title is enough. */
 .page-kicker { display: none; }
 .page-title { margin: 0; color: var(--c-text); font-size: 22px; font-weight: 700; line-height: 1.25; }
+/* ---- 路況 dashboard：事件、跑山快覽、監視器搜尋 ----------------------- */
+.traffic-page-head { padding: 0 2px 2px; }
+.traffic-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--c-border);
+  border-radius: var(--r-card);
+  background: var(--c-surface);
+}
+.traffic-section-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.traffic-section-title { margin: 0; color: var(--c-text); font-size: 17px; font-weight: 700; line-height: 1.3; }
+.traffic-section-note { margin: 0; color: var(--c-text-3); font-size: 13px; line-height: 1.4; text-align: right; }
+.traffic-status-note { margin: 0; color: var(--c-text-2); font-size: 13px; line-height: 1.5; }
+.traffic-filter-row { display: flex; flex-wrap: nowrap; gap: 6px; overflow-x: auto; scrollbar-width: none; }
+.traffic-filter-row::-webkit-scrollbar { display: none; }
+.traffic-filter-chip {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+  min-height: var(--hit);
+  padding: 0 12px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--c-surface-2);
+  color: var(--c-text-2);
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.traffic-filter-chip.active { background: var(--c-surface-3); color: var(--c-text); font-weight: 700; }
+.traffic-event-list { display: flex; flex-direction: column; gap: 8px; }
+.traffic-event-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  width: 100%;
+  min-height: var(--hit);
+  padding: 10px 12px;
+  border: 1px solid var(--c-border);
+  border-radius: 12px;
+  background: var(--c-surface-2);
+  color: var(--c-text);
+  text-align: left;
+  cursor: pointer;
+}
+.traffic-event-card strong { font-size: 15px; line-height: 1.35; }
+.traffic-event-desc { color: var(--c-text-3); font-size: 13px; line-height: 1.45; }
+.traffic-event-badges { display: flex; flex-wrap: wrap; gap: 6px; }
+.traffic-badge {
+  display: inline-flex;
+  align-items: center;
+  min-height: 22px;
+  padding: 0 8px;
+  border-radius: 999px;
+  background: var(--c-surface-3);
+  color: var(--c-text-2);
+  font-size: 12px;
+  font-weight: 700;
+}
+.traffic-badge-kind { background: var(--s-work-tint); color: var(--s-work); }
+.traffic-empty,
+.traffic-more { margin: 0; color: var(--c-text-3); font-size: 13px; line-height: 1.5; }
+.traffic-mountain-strip {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding-bottom: 2px;
+  scrollbar-width: none;
+}
+.traffic-mountain-strip::-webkit-scrollbar { display: none; }
+.traffic-mountain-card {
+  display: flex;
+  flex: 0 0 148px;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  min-height: 92px;
+  padding: 10px 12px;
+  border: 1px solid var(--c-border);
+  border-radius: 12px;
+  background: var(--c-surface-2);
+  color: var(--c-text);
+  text-align: left;
+  cursor: pointer;
+}
+.traffic-mountain-card strong { font-size: 15px; line-height: 1.3; }
+.traffic-mountain-region { color: var(--c-info); font-size: 12px; font-weight: 700; }
+.traffic-mountain-count { color: var(--c-text-3); font-size: 13px; }
+.traffic-camera-section .list-filter-shell { margin-top: 2px; }
+@media (min-width: 1200px) {
+  .traffic-mountain-strip { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); overflow: visible; }
+  .traffic-mountain-card { flex-basis: auto; min-height: 88px; }
+  .traffic-event-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
 /* ---- 路況 filter strip ------------------------------------------------------- */
 .list-filter-shell {
   position: relative;
@@ -3553,7 +3651,7 @@ body:has(#pwa-install-nudge:not(.hidden)) { --notice-ib: 58px; }
   #route-conditions-panel .condition-source-badge.error { border-color: var(--s-jam); background: var(--s-jam-tint); color: var(--s-jam); }
   /* ---- Secondary pages on the desktop: a wider column, two-up lists ------------ */
   #pg-list,
-  #pg-tools { padding-top: 24px !important; padding-bottom: 56px !important; }
+  #pg-tools { padding-top: 24px !important; padding-bottom: 72px !important; }
   /* Full-width pages have no map column: notices centre on the page instead. */
   body:has(#pg-list.active, #pg-tools.active) .notice-region,
   body:has(#pg-list.active, #pg-tools.active) .toast,

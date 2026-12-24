@@ -119,24 +119,28 @@ test.describe('late camera projection', () => {
     page.on('request', (request) => {
       if (request.method() === 'POST' && new URL(request.url()).pathname === '/v2/routes') routeRequests += 1;
     });
-    await page.route('**/v2/cams', route => route.fulfill({
-      status: 200,
-      contentType: 'application/json',
-      body: JSON.stringify({
-        status: 'ok',
-        updatedAt: new Date().toISOString(),
-        data: [{
-          id: 'late-route-cam',
-          name: '台北車站沿途測試攝影機',
-          lat: 25.0478,
-          lng: 121.517,
-          imageUrl: 'https://example.com/late-camera.jpg'
-        }]
-      })
-    }));
-    // The national camera list is normally fetched when the browser is idle. Hold that
-    // scheduled fetch back so the route is guaranteed to finish first, then start the load
-    // by hand: "cameras arrive after the route" without racing the request's own 6s timeout.
+    let releaseCams;
+    const camsHeld = new Promise((resolve) => { releaseCams = resolve; });
+    await page.route('**/v2/cams', async (route) => {
+      await camsHeld;
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          status: 'ok',
+          updatedAt: new Date().toISOString(),
+          data: [{
+            id: 'late-route-cam',
+            name: '台北車站沿途測試攝影機',
+            lat: 25.0478,
+            lng: 121.517,
+            imageUrl: 'https://example.com/late-camera.jpg'
+          }]
+        })
+      });
+    });
+    // Route planning starts the camera list immediately, but the response is held
+    // until the route is ready so this still covers "cameras arrive after the route".
     await page.addInitScript(() => { window.requestIdleCallback = () => 0; });
 
     await page.goto(WORKER);
@@ -147,12 +151,12 @@ test.describe('late camera projection', () => {
     await page.locator('#js-route-btn').click();
     await expect.poll(() => page.evaluate(() => Boolean(AppState.activeRoute && RouteMod.active))).toBe(true);
     expect(await page.evaluate(() => ({ state: Data.camsState, projected: RouteMod.filteredCams.length })))
-      .toEqual({ state: 'idle', projected: 0 });
+      .toEqual({ state: 'loading', projected: 0 });
     const routeId = await page.evaluate(() => AppState.activeRoute.routeId);
     await expect.poll(async () => (await readMapFeatures(page, 'desktop-route'))?.length).toBe(1);
     const routeFeatures = await readMapFeatures(page, 'desktop-route');
 
-    await page.evaluate(() => Data.loadDynamic());
+    releaseCams();
     await expect.poll(() => page.evaluate(() => RouteMod.filteredCams.map(camera => camera.id))).toContain('late-route-cam');
     await expect(page.locator('.desktop-cctv-marker[title="台北車站沿途測試攝影機"]')).toBeVisible();
     // Projection only: same route, no second route request, route geometry untouched.
