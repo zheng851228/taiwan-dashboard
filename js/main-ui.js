@@ -1271,6 +1271,12 @@
       if (!endpointInput.ok) { Toast.show(endpointInput.message); return; }
       var startVal = endpointInput.startValue;
       var endVal = endpointInput.endValue;
+      // 沿途攝影機屬於路線結果的一部分。清單平常等瀏覽器閒置才抓，
+      // 但路線一開始規劃就先載入，避免路況面板先顯示條件快照的支數、
+      // 清單稍後到達再改寫「沿途現場畫面」總數。
+      if (window.Data && Data.camsState === 'idle' && typeof Data.loadDynamic === 'function') {
+        Data.loadDynamic();
+      }
       var thisAnalysisVersion = ++RouteMod.analysisVersion;
       RouteUiMod.setState('analyzing');
       RouteMod.setAnalyzeBusy(true);
