@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { encodePolyline6 } from '../worker/src/polyline.js';
 import {
   buildReferenceSpeedByLink,
   expandMapUrl,
@@ -12,6 +13,7 @@ import {
   parseThbLiveTrafficXml,
   parseThbSectionsXml,
   parseThbSectionShapesXml,
+  alignMatchedShapeIndices,
   requestJsonCached,
   splitTraceGeometry,
   traceRouteAttributes
@@ -129,6 +131,15 @@ describe('map URL boundary validation', () => {
 });
 
 describe('Valhalla route attribution', () => {
+  it('aligns duplicated matched-shape endpoints onto the input chunk', () => {
+    const input = [[25, 121], [24.5, 121], [24, 121]];
+    expect(alignMatchedShapeIndices(input, input)).toEqual([0, 1, 2]);
+    expect(alignMatchedShapeIndices(input, [input[0], input[0], input[1], input[2], input[2]]))
+      .toEqual([0, 0, 1, 2, 2]);
+    expect(alignMatchedShapeIndices(input, [input[0], input[1]])).toBeNull();
+    expect(alignMatchedShapeIndices([[25, 121], [24, 121]], [[25, 121], [23, 121]])).toBeNull();
+  });
+
   it('splits long route geometry below the trace service distance limit', () => {
     const chunks = splitTraceGeometry([
       [25, 121],
@@ -475,6 +486,121 @@ describe('Valhalla route attribution', () => {
       .rejects.toThrow('HTTP 503');
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(requestCount).toBe(2);
+  });
+
+  it('requests the matched shape so chunk indices can be aligned to the input geometry', async () => {
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({
+      edges: [{
+        names: ['road'],
+        way_id: 1,
+        road_class: 'primary',
+        use: 'road',
+        forward: true,
+        traversability: 'both',
+        length: 1,
+        begin_shape_index: 0,
+        end_shape_index: 2
+      }]
+    }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await traceRouteAttributes({
+      geometry: [[25, 121], [24.999, 121], [24.998, 121]],
+      encodedShape: 'unused'
+    }, 'auto', { VALHALLA_BASE_URL: 'https://valhalla.test' });
+
+    const payload = JSON.parse(fetchMock.mock.calls[0][1].body);
+    expect(payload.filters.attributes).toContain('shape');
+  });
+
+  it('accepts a middle chunk whose matched shape duplicates both endpoints', async () => {
+    // Live Taipei → Kaohsiung car route: the middle walk_or_snap chunk has 1038
+    // input points, Valhalla inserts a duplicate of the first and last vertices,
+    // and the last edge reports end_shape_index 1039.
+    const geometry = [[25, 121], [24, 121], [23, 121], [22, 121]];
+    const chunks = splitTraceGeometry(geometry);
+    expect(chunks).toHaveLength(3);
+    expect(chunks[1].geometry).toHaveLength(2);
+
+    let requestIndex = 0;
+    vi.stubGlobal('fetch', vi.fn(async (_url, options) => {
+      const currentIndex = requestIndex;
+      requestIndex += 1;
+      const chunk = chunks[currentIndex];
+      const matched = currentIndex === 1
+        ? [chunk.geometry[0], chunk.geometry[0], chunk.geometry[1], chunk.geometry[1]]
+        : chunk.geometry;
+      const lastMatchedIndex = matched.length - 1;
+      return new Response(JSON.stringify({
+        shape: encodePolyline6(matched),
+        edges: [{
+          names: [`road-${currentIndex}`],
+          way_id: currentIndex + 1,
+          road_class: 'motorway',
+          use: 'road',
+          forward: true,
+          traversability: 'both',
+          length: 100,
+          begin_shape_index: 0,
+          end_shape_index: lastMatchedIndex
+        }]
+      }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    }));
+
+    const edges = await traceRouteAttributes({
+      geometry,
+      encodedShape: 'unused'
+    }, 'auto', { VALHALLA_BASE_URL: 'https://valhalla.test' });
+
+    expect(edges.map((edge) => [edge.beginShapeIndex, edge.endShapeIndex]))
+      .toEqual([[0, 1], [1, 2], [2, 3]]);
+  });
+
+  it('still rejects a matched-shape end index past the duplicated terminal vertex', async () => {
+    const geometry = [[25, 121], [24.999, 121], [24.998, 121]];
+    const matched = [geometry[0], geometry[0], geometry[1], geometry[2], geometry[2]];
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({
+      shape: encodePolyline6(matched),
+      edges: [{
+        names: ['road'],
+        way_id: 1,
+        road_class: 'primary',
+        use: 'road',
+        forward: true,
+        traversability: 'both',
+        length: 1,
+        begin_shape_index: 0,
+        end_shape_index: matched.length + 1
+      }]
+    }), { status: 200, headers: { 'Content-Type': 'application/json' } })));
+
+    await expect(traceRouteAttributes({
+      geometry,
+      encodedShape: 'unused'
+    }, 'auto', { VALHALLA_BASE_URL: 'https://valhalla.test' }))
+      .rejects.toThrow('invalid shape indices');
+  });
+
+  it('still rejects an unmatched end index one past the chunk length when no shape is returned', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({
+      edges: [{
+        names: ['road'],
+        way_id: 1,
+        road_class: 'primary',
+        use: 'road',
+        forward: true,
+        traversability: 'both',
+        length: 1,
+        begin_shape_index: 0,
+        end_shape_index: 4
+      }]
+    }), { status: 200, headers: { 'Content-Type': 'application/json' } })));
+
+    await expect(traceRouteAttributes({
+      geometry: [[25, 121], [24.999, 121], [24.998, 121]],
+      encodedShape: 'unused'
+    }, 'auto', { VALHALLA_BASE_URL: 'https://valhalla.test' }))
+      .rejects.toThrow('invalid shape indices');
   });
 });
 
