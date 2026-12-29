@@ -1087,6 +1087,7 @@
     current: null,
     init: function() {
       Bus.on('camera:open', function(cam) { if (cam) InfoMod.open(cam); });
+      Bus.on('camera:enlarge', function(cam) { if (cam) ModalMod.open(cam); });
       Dom.onId('info-close', 'click', function() { InfoMod.close(); });
       Dom.onId('info-play', 'click', function() {
         if (InfoMod.current) ModalMod.open(InfoMod.current);
@@ -1850,7 +1851,7 @@
           + (distLabel ? '<span class="meta-chip">\u8ddd\u96e2 ' + distLabel + '</span>' : '')
           + '</div>'
           + '</div>'
-          + '<button class="card-favorite-btn" data-favorite-id="' + escapeHtml(cam.id) + '" aria-label="\u6536\u85cf ' + escapeHtml(cam.name) + '"><i class="fa-regular fa-bookmark" aria-hidden="true"></i></button>'
+          + '<button class="card-favorite-btn" data-favorite-id="' + escapeHtml(cam.id) + '" aria-label="\u6536\u85cf ' + escapeHtml(cam.name) + '" aria-pressed="false">' + (window.CameraWall && CameraWall.starSvg ? CameraWall.starSvg(false) : '☆') + '</button>'
           + '</div></div>';
       });
       if (hasMore) {
@@ -1882,6 +1883,13 @@
       var org = Dom.byId('m-org');
       var med = Dom.byId('m-med');
       if (ttl) ttl.textContent = cam.name;
+      var modalStar = Dom.byId('modal-camera-star');
+      if (modalStar) {
+        modalStar.setAttribute('data-camera-star', cam.id || '');
+        modalStar.setAttribute('aria-label', '收藏 ' + (cam.name || '這支監視器'));
+        if (window.FavoritesMod) FavoritesMod.syncButtons();
+        if (window.CameraWall) CameraWall.syncStarButtons();
+      }
       if (org) {
         var w = Data.weather[cam.county];
         org.textContent = '\u{1F4CD} ' + cam.county + (w ? ' \u00B7 '+w.temp+'\u00B0C '+(w.weather||'') : '');

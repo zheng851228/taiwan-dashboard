@@ -289,11 +289,14 @@
   function renderMountainStripHtml(cards) {
     return (cards || []).map(function(card) {
       var countText = card.cameraCount == null ? '攝影機載入中' : (card.cameraCount + ' 支沿線畫面');
-      return '<button type="button" class="traffic-mountain-card" data-mountain-quick="' + escapeHtml(card.id) + '">'
+      return '<div class="traffic-mountain-card">'
+        + '<button type="button" class="traffic-mountain-main" data-mountain-quick="' + escapeHtml(card.id) + '">'
         + '<span class="traffic-mountain-region">' + escapeHtml(card.region) + '</span>'
         + '<strong>' + escapeHtml(card.name) + '</strong>'
         + '<span class="traffic-mountain-count">' + escapeHtml(countText) + '</span>'
-        + '</button>';
+        + '</button>'
+        + '<button type="button" class="traffic-mountain-wall" data-mountain-wall="' + escapeHtml(card.id) + '">監視器牆</button>'
+        + '</div>';
     }).join('');
   }
 

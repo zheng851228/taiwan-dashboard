@@ -359,6 +359,12 @@
     }
     text('desktop-cctv-status', camera.status === 'offline' ? '離線' : (state.mountainPreview ? '跑山沿線' : '沿線影像'));
     text('desktop-cctv-name', (camera.name || '沿途攝影機') + ' · ' + (state.cctvIndex + 1) + '/' + cameras.length);
+    var starBtn = Dom.byId('desktop-cctv-star');
+    if (starBtn) {
+      starBtn.setAttribute('data-camera-star', camera.id || '');
+      starBtn.setAttribute('aria-label', '收藏 ' + (camera.name || '目前 CCTV'));
+      if (window.CameraWall && typeof CameraWall.syncStarButtons === 'function') CameraWall.syncStarButtons();
+    }
     if (open) open.disabled = false;
     if (prev) prev.disabled = cameras.length < 2;
     if (next) next.disabled = cameras.length < 2;
