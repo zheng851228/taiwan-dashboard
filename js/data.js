@@ -144,6 +144,9 @@
     weather: {},
     weatherState: 'idle',
     camsState: 'idle',
+    rainState: 'idle',
+    rainStations: [],
+    rainMeta: null,
     allCams: function() { return _cams; },
     normalizeCams: normalizeCamList,
     ensureCams: function() {
@@ -183,6 +186,41 @@
         return _cams;
       });
       return _camsLoad;
+    },
+    ensureRain: function() {
+      if (Data.rainState === 'ready' || Data.rainState === 'empty') {
+        return Promise.resolve(Data.rainStations);
+      }
+      if (Data._rainLoad) return Data._rainLoad;
+      Data.rainState = 'loading';
+      Data._rainLoad = AppServices.loadRain().then(function(payload) {
+        var data = payload.data || {};
+        Data.rainStations = Array.isArray(data.stations) ? data.stations : [];
+        Data.rainMeta = {
+          available: data.available !== false && Data.rainStations.length > 0,
+          fetchedAt: data.fetched_at || payload.updatedAt || null,
+          source: data.source || 'CWA',
+          dataset: data.dataset || 'O-A0002-001',
+          message: data.message || payload.message || '',
+          dataMode: data.dataMode || null
+        };
+        Data.rainState = Data.rainMeta.available ? 'ready' : 'empty';
+        Bus.emit('rain:updated');
+        return Data.rainStations;
+      }).catch(function() {
+        Data.rainState = 'error';
+        Data.rainStations = [];
+        Data.rainMeta = {
+          available: false,
+          fetchedAt: null,
+          source: 'CWA',
+          message: '雨量資料暫時無法取得。未將缺少資料視為沒下雨。'
+        };
+        Bus.emit('rain:updated');
+        Data._rainLoad = null;
+        return [];
+      });
+      return Data._rainLoad;
     },
     fetchWeather: function() {
       Data.weatherState = 'loading';

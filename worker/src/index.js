@@ -58,6 +58,13 @@ import {
   readNationwideEventsRecord,
   shouldWriteNationwideEvents
 } from './nationwide-events.js';
+import {
+  fetchCompactRainStations,
+  fixtureRainRecord,
+  readRainfallSnapshot,
+  refreshRainfallSnapshot,
+  unavailableRainRecord
+} from './rainfall.js';
 
 const ROUTE_TTL_SECONDS = 6 * 60 * 60;
 const MAX_JSON_BODY_BYTES = 32 * 1024;
@@ -188,6 +195,19 @@ export async function scheduled(event, env, ctx) {
   const reason = buildError
     ? 'build-error'
     : (ok ? null : 'empty-snapshot');
+  let rainStatus = null;
+  if (isSnapshotMode(env)) {
+    try {
+      const rainResult = await refreshRainfallSnapshot(env, now);
+      rainStatus = rainResult.status;
+      if (rainResult.status === 'failed-kept-previous' || rainResult.status === 'empty-kept-previous') {
+        failures.push({ scope: 'RAIN', message: rainResult.message || 'rainfall snapshot unavailable' });
+      }
+    } catch (error) {
+      rainStatus = 'failed';
+      console.error('scheduled snapshot: 雨量寫入失敗', error.message);
+    }
+  }
   if (!buildError) {
     try {
       const eventsRecord = buildNationwideEventsRecord({
@@ -214,7 +234,8 @@ export async function scheduled(event, env, ctx) {
   }
   const summary = {
     at: now.toISOString(),
-    results: results.map((r) => `${r}`)
+    results: results.map((r) => `${r}`),
+    rain: rainStatus
   };
   // 健康／告警紀錄：狀態有變或每 30 分鐘寫一次（見下方 shouldWriteHealth），讓 health check 讀得到最後失敗時間。
   const healthRecord = buildSnapshotHealthRecord({
@@ -412,6 +433,40 @@ async function handleHealth(env) {
   ));
 }
 
+async function handleRain(env) {
+  if (isFixtureMode(env)) {
+    const record = fixtureRainRecord();
+    return jsonResponse(envelope('ok', record, record.message, { fetchedAt: record.fetched_at }));
+  }
+  if (isSnapshotMode(env)) {
+    const binding = env.PROVIDER_SNAPSHOTS || env.ROUTE_CACHE;
+    const record = await readRainfallSnapshot(binding);
+    if (!record || !record.available) {
+      const missing = unavailableRainRecord();
+      return jsonResponse(envelope('partial', missing, missing.message, { fetchedAt: missing.fetched_at }));
+    }
+    return jsonResponse(envelope('ok', record, record.message || '', { fetchedAt: record.fetched_at }));
+  }
+  try {
+    const stations = await fetchCompactRainStations(env);
+    const record = {
+      schemaVersion: 1,
+      available: stations.length > 0,
+      source: 'CWA',
+      dataset: 'O-A0002-001',
+      fetched_at: new Date().toISOString(),
+      message: stations.length ? '' : '目前沒有雨量站資料',
+      stations
+    };
+    return jsonResponse(envelope(record.available ? 'ok' : 'partial', record, record.message, { fetchedAt: record.fetched_at }));
+  } catch (error) {
+    const missing = unavailableRainRecord(new Date(), error.message === 'API key not configured'
+      ? 'CWA 金鑰尚未設定，雨量未知。'
+      : '雨量資料暫時無法取得。未將缺少資料視為沒下雨。');
+    return jsonResponse(envelope('partial', missing, missing.message, { fetchedAt: missing.fetched_at }));
+  }
+}
+
 async function handleNationwideEvents(env) {
   if (isFixtureMode(env)) {
     const record = fixtureNationwideEvents();
@@ -498,6 +553,10 @@ async function routeRequest(request, env) {
 
   if (path === '/v2/events' && request.method === 'GET') {
     return handleNationwideEvents(env);
+  }
+
+  if (path === '/v2/rain' && request.method === 'GET') {
+    return handleRain(env);
   }
 
   if (path === '/v2/weather' && request.method === 'GET') {
@@ -928,6 +987,9 @@ function rateLimitDescriptor(path, method, url) {
   }
   if (method === 'GET' && path === '/v2/weather') {
     return { binding: 'LOOKUP_RATE_LIMITER', group: 'weather', limit: 60 };
+  }
+  if (method === 'GET' && path === '/v2/rain') {
+    return { binding: 'LOOKUP_RATE_LIMITER', group: 'rain', limit: 60 };
   }
   if (method === 'GET' && path === '/v2/health') {
     return { binding: 'LOOKUP_RATE_LIMITER', group: 'health', limit: 60 };

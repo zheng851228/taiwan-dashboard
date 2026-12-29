@@ -1100,6 +1100,8 @@
       var countyEl  = Dom.byId('info-county');
       var typeEl    = Dom.byId('info-type');
       var weatherEl = Dom.byId('info-weather');
+      var rainEl = Dom.byId('info-rain');
+      var rainSourceEl = Dom.byId('info-rain-source');
       var thumbEl   = Dom.byId('info-thumb');
       var playBtn   = Dom.byId('info-play');
       if (!panel) return;
@@ -1127,6 +1129,32 @@
             weatherEl.textContent = '\ud83d\udca8 \u5929\u6c23\u8cc7\u6599\u8f09\u5165\u4e2d...';
           }
         }
+      }
+      function paintRain() {
+        if (!rainEl || !window.RainStatus) return;
+        var rain = RainStatus.statusForCamera(cam, (window.Data && Data.rainStations) || []);
+        rainEl.innerHTML = RainStatus.badgeHtml(rain);
+        if (rainSourceEl) {
+          var meta = window.Data && Data.rainMeta;
+          if (!meta || Data.rainState === 'loading' || Data.rainState === 'idle') {
+            rainSourceEl.textContent = '雨量資料載入中。來源：中央氣象署自動雨量站。';
+          } else if (Data.rainState === 'error' || !meta.available) {
+            rainSourceEl.textContent = (meta.message || '雨量資料暫時無法取得。未將缺少資料視為沒下雨。');
+          } else {
+            var when = meta.fetchedAt ? new Date(meta.fetchedAt) : null;
+            var stamp = when && !isNaN(when.getTime())
+              ? (when.getHours() + ':' + String(when.getMinutes()).padStart(2, '0'))
+              : '時間未知';
+            rainSourceEl.textContent = '雨量來源：中央氣象署自動雨量站'
+              + (meta.dataMode === 'fixture' ? '（示範資料）' : '')
+              + (rain.stationName ? ' · 最近站 ' + rain.stationName : '')
+              + ' · 更新 ' + stamp;
+          }
+        }
+      }
+      paintRain();
+      if (window.Data && typeof Data.ensureRain === 'function') {
+        Data.ensureRain().then(paintRain);
       }
       // 縮圖預覽
       if (thumbEl) {
@@ -1894,6 +1922,13 @@
         var w = Data.weather[cam.county];
         org.textContent = '\u{1F4CD} ' + cam.county + (w ? ' \u00B7 '+w.temp+'\u00B0C '+(w.weather||'') : '');
       }
+      var modalRain = Dom.byId('m-rain');
+      function paintModalRain() {
+        if (!modalRain || !window.RainStatus) return;
+        modalRain.innerHTML = RainStatus.badgeHtml(RainStatus.statusForCamera(cam, (window.Data && Data.rainStations) || []));
+      }
+      paintModalRain();
+      if (window.Data && typeof Data.ensureRain === 'function') Data.ensureRain().then(paintModalRain);
       if (med) {
         med.innerHTML = '';
         if (cam.type === 'youtube' && cam.videoId) {

@@ -18,7 +18,8 @@
     observer: null,
     timer: null,
     paused: true,
-    routeMeta: null
+    routeMeta: null,
+    rainOnly: false
   };
 
   function toRad(d) { return d * Math.PI / 180; }
@@ -326,10 +327,19 @@
     return window.Data ? Data.camsState : 'idle';
   }
 
+  function attachRain(item) {
+    if (window.RainStatus && window.Data) {
+      item.rain = RainStatus.statusForCamera(item, Data.rainStations || []);
+    } else {
+      item.rain = { status: 'unknown', label: '雨量未知' };
+    }
+    return item;
+  }
+
   function favoriteItems() {
     return resolveFavorites(currentFavorites(), liveCams(), camsState()).map(function(item) {
       item.kmFromStart = null;
-      return item;
+      return attachRain(item);
     });
   }
 
@@ -351,11 +361,48 @@
         kmFromStart: entry.kmFromStart,
         cam: entry.cam
       };
-    });
+    }).map(attachRain);
   }
 
   function renderEmpty(message) {
     return '<div id="camera-wall-empty" class="camera-wall-empty">' + message + '</div>';
+  }
+
+  function rainSourceText() {
+    var meta = window.Data && Data.rainMeta;
+    if (!meta || Data.rainState === 'loading' || Data.rainState === 'idle') {
+      return '雨量資料載入中。來源：中央氣象署自動雨量站。';
+    }
+    if (Data.rainState === 'error' || !meta.available) {
+      return (meta.message || '雨量資料暫時無法取得。未將缺少資料視為沒下雨。') + ' 來源：中央氣象署。';
+    }
+    var when = meta.fetchedAt ? new Date(meta.fetchedAt) : null;
+    var stamp = when && !isNaN(when.getTime())
+      ? (when.getHours() + ':' + String(when.getMinutes()).padStart(2, '0'))
+      : '時間未知';
+    var demo = meta.dataMode === 'fixture' ? '（示範資料）' : '';
+    return '雨量來源：中央氣象署自動雨量站' + demo + ' · 更新 ' + stamp;
+  }
+
+  function renderRainChrome() {
+    var summary = document.getElementById('camera-wall-rain-summary');
+    var source = document.getElementById('camera-wall-rain-source');
+    var filter = document.getElementById('camera-wall-rain-filter');
+    if (source) source.textContent = rainSourceText();
+    if (summary) {
+      if (state.mode === 'route' && window.RainStatus) {
+        summary.textContent = RainStatus.summarizeRoute(state.items).text;
+        summary.hidden = false;
+      } else {
+        summary.textContent = '';
+        summary.hidden = true;
+      }
+    }
+    if (filter) {
+      filter.hidden = state.mode !== 'route';
+      filter.setAttribute('aria-pressed', String(Boolean(state.rainOnly)));
+      filter.textContent = state.rainOnly ? '顯示全部鏡頭' : '只看有雨';
+    }
   }
 
   function tileHtml(item, index, total) {
@@ -363,6 +410,7 @@
     var unavailable = item.available === false;
     var rawUrl = unavailable ? '' : (typeof safeHttpUrl === 'function' ? safeHttpUrl(item.url || (item.cam && item.cam.url) || '') : (item.url || ''));
     var km = item.kmFromStart != null ? '<div class="camera-wall-km">' + escapeHtml(formatKmFromStart(item.kmFromStart)) + '</div>' : '';
+    var rainBadge = window.RainStatus ? RainStatus.badgeHtml(item.rain) : '';
     var status = unavailable
       ? '<div class="camera-wall-unavailable">目前清單沒有這支攝影機，可從牆上移除。</div>'
       : '<div class="camera-wall-updated">' + escapeHtml(formatLoadedAt(state.loadedAt[item.id])) + '</div>';
@@ -383,6 +431,7 @@
       + '<div class="camera-wall-body">'
       + '<div class="camera-wall-name">' + escapeHtml(item.name) + '</div>'
       + '<div class="camera-wall-road">' + escapeHtml(roadLabel(item)) + '</div>'
+      + rainBadge
       + km
       + status
       + '<div class="camera-wall-actions">'
@@ -409,6 +458,7 @@
         note.textContent = (state.routeMeta && state.routeMeta.subtitle) || '由起點往終點排列，標示距起點公里數。';
       }
     }
+    renderRainChrome();
     if (!grid) return;
 
     if (state.mode === 'favorites' && (camsState() === 'loading' || camsState() === 'idle') && currentFavorites().length) {
@@ -423,11 +473,16 @@
       return;
     }
 
-    var visible = pageItems(state.items, state.visibleCount);
+    var sourceItems = state.rainOnly && window.RainStatus ? RainStatus.filterRainy(state.items) : state.items;
+    if (state.rainOnly && !sourceItems.length) {
+      grid.innerHTML = renderEmpty('目前沒有顯示下雨或剛下過雨的監視器。雨量未知的鏡頭不會被當成沒雨。');
+      return;
+    }
+    var visible = pageItems(sourceItems, state.visibleCount);
     var html = visible.map(function(item, index) { return tileHtml(item, index, state.items.length); }).join('');
-    if (hasMore(state.items, state.visibleCount)) {
+    if (hasMore(sourceItems, state.visibleCount)) {
       html += '<button type="button" id="camera-wall-more" class="camera-wall-more">顯示更多（已顯示 '
-        + visible.length + ' / ' + state.items.length + ' 支）</button>';
+        + visible.length + ' / ' + sourceItems.length + ' 支）</button>';
     }
     grid.innerHTML = html;
     observeImages(root);
@@ -452,11 +507,13 @@
     state.title = title;
     state.routeMeta = routeMeta || null;
     state.visibleCount = PAGE_SIZE;
+    state.rainOnly = false;
     root.classList.remove('hidden');
     root.setAttribute('aria-hidden', 'false');
     document.body.classList.add('camera-wall-open');
     var ensure = window.Data && typeof Data.ensureCams === 'function' ? Data.ensureCams() : Promise.resolve();
-    Promise.resolve(ensure).then(function() {
+    var rain = window.Data && typeof Data.ensureRain === 'function' ? Data.ensureRain() : Promise.resolve();
+    Promise.all([Promise.resolve(ensure), Promise.resolve(rain)]).then(function() {
       rebuildItems();
       render();
       startTimer();
@@ -634,6 +691,12 @@
     if (!root) return;
     var closeBtn = document.getElementById('camera-wall-close');
     if (closeBtn) closeBtn.addEventListener('click', closeWall);
+    var rainFilter = document.getElementById('camera-wall-rain-filter');
+    if (rainFilter) rainFilter.addEventListener('click', function() {
+      state.rainOnly = !state.rainOnly;
+      state.visibleCount = PAGE_SIZE;
+      render();
+    });
     var grid = document.getElementById('camera-wall-grid');
     if (grid) grid.addEventListener('click', onGridClick);
     var openFav = document.getElementById('js-open-camera-wall');
@@ -684,6 +747,11 @@
 
     if (window.Bus) {
       Bus.on('cams:updated', function() {
+        if (!state.open) return;
+        rebuildItems();
+        render();
+      });
+      Bus.on('rain:updated', function() {
         if (!state.open) return;
         rebuildItems();
         render();

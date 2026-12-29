@@ -19,6 +19,7 @@ node --check js/route-summary-model.js
 node --check js/route-navigation-model.js
 node --check js/ride-tools.js
 node --check js/camera-wall.js
+node --check js/rain-status.js
 node --check js/openfreemap-basemap.js
 node --check js/maplibre-renderer.js
 node --check js/maplibre-camera-layer.js
@@ -47,6 +48,7 @@ node --check worker/src/index.js
 node --check worker/src/monitor.js
 node --check worker/src/nationwide-events.js
 node --check worker/src/cron-budget.js
+node --check worker/src/rainfall.js
 node --check scripts/taiwan-route-cases.mjs
 node --check scripts/audit-taiwan-routes.mjs
 node --check scripts/build-provider-snapshot.mjs
