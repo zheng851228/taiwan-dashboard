@@ -337,6 +337,7 @@
     _desktopQueryHandler: null,
     _degraded: false,
     _eventsBound: false,
+    _programmaticCamera: false,
     _camData: [],
     _camById: {},
     _markerSignature: '',
@@ -447,6 +448,7 @@
       MapMod._ready = false;
       MapMod._rendererStarted = false;
       MapMod._eventsBound = false;
+      MapMod._programmaticCamera = false;
     },
 
     _initRenderer: function() {
@@ -547,7 +549,7 @@
       else if (action === 'set-view') {
         var center = request.center;
         if (center && Number.isFinite(Number(center[0])) && Number.isFinite(Number(center[1]))) {
-          MapMod.map.easeTo({
+          MapMod._moveCamera('easeTo', {
             center: [Number(center[1]), Number(center[0])],
             zoom: Number(request.zoom) || MapMod.map.getZoom(),
             duration: 600
@@ -613,12 +615,18 @@
       // User gestures (drag, pinch, rotate, zoom buttons, double-tap) carry an originalEvent; our
       // own easeTo / flyTo calls do not.  Scroll-zoom moves arrive without one, so a move that
       // starts while a MapLibre gesture handler is active also counts.  Locate "follow" listens.
+      // MapLibre 6.23 keeps scrollZoom active through the wheel animation, so a locate recentre
+      // that starts before that animation ends must not be treated as a new user gesture.
       map.on('movestart', function(event) {
+        if (MapMod._programmaticCamera) return;
         var gesture = (event && event.originalEvent)
           || ['scrollZoom', 'dragPan', 'dragRotate', 'touchZoomRotate', 'touchPitch', 'doubleClickZoom', 'boxZoom'].some(function(name) {
             return map[name] && typeof map[name].isActive === 'function' && map[name].isActive();
           });
         if (gesture) Bus.emit('map:user-gesture');
+      });
+      map.on('moveend', function() {
+        MapMod._programmaticCamera = false;
       });
       map.on('click', 'mobile-camera-points', function(event) {
         var feature = event.features && event.features[0];
@@ -633,7 +641,7 @@
         if (clusterId == null || !source || typeof source.getClusterExpansionZoom !== 'function') return;
         source.getClusterExpansionZoom(clusterId, function(error, zoom) {
           if (error || !features.length) return;
-          map.easeTo({ center: features[0].geometry.coordinates, zoom: zoom, duration: 500 });
+          MapMod._moveCamera('easeTo', { center: features[0].geometry.coordinates, zoom: zoom, duration: 500 });
         });
       });
       ['mobile-camera-points', 'mobile-camera-clusters'].forEach(function(layerId) {
@@ -797,7 +805,7 @@
       var lat = Number(cam.lat);
       var lng = Number(cam.lng);
       if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
-      MapMod.map.easeTo({ center: [lng, lat], zoom: 14, duration: 600 });
+      MapMod._moveCamera('easeTo', { center: [lng, lat], zoom: 14, duration: 600 });
       InfoMod.open(cam);
       window.setTimeout(function() { ListMod.refreshMarkers(); }, 750);
     },
@@ -854,7 +862,7 @@
       var bounds = window.MapGeoUtils ? window.MapGeoUtils.boundsOf(coords) : null;
       if (bounds) {
         try {
-          MapMod.map.fitBounds(bounds, {
+          MapMod._moveCamera('fitBounds', bounds, {
             padding: { top: 90, bottom: 190, left: 30, right: 30 },
             duration: 600
           });
@@ -973,7 +981,7 @@
       MapMod._nearbyMarker = true;
       MapMod._nearbyCircle = true;
       try {
-        map.flyTo({ center: [lng, lat], zoom: 14, duration: 600 });
+        MapMod._moveCamera('flyTo', { center: [lng, lat], zoom: 14, duration: 600 });
       } catch (error) {}
     },
 
@@ -1015,7 +1023,7 @@
         // panned away): the dot and circle move, the camera never does.
         // (Skipped while a move is in flight: a second easeTo would cancel the recentre's zoom.)
         if (follow && !map.isMoving()) {
-          try { map.easeTo({ center: [lng, lat], duration: 500 }); } catch (error) {}
+          MapMod._moveCamera('easeTo', { center: [lng, lat], duration: 500 });
         }
         return;
       }
@@ -1027,7 +1035,23 @@
         var cam = map.cameraForBounds([[lng - dLng, lat - dLat], [lng + dLng, lat + dLat]], { padding: 70, maxZoom: 16 });
         if (cam && Number.isFinite(cam.zoom)) zoom = Math.max(12, Math.min(16, cam.zoom));
       } catch (error) {}
-      map.easeTo({ center: [lng, lat], zoom: zoom, duration: 700 });
+      MapMod._moveCamera('easeTo', { center: [lng, lat], zoom: zoom, duration: 700 });
+    },
+
+    // Mark camera moves we start ourselves so movestart is not classified as a user gesture
+    // while a previous wheel / pinch animation is still winding down.
+    _moveCamera: function(method) {
+      var map = MapMod.map;
+      if (!map || typeof map[method] !== 'function') return;
+      var args = Array.prototype.slice.call(arguments, 1);
+      MapMod._programmaticCamera = true;
+      try {
+        map[method].apply(map, args);
+      } catch (error) {
+        MapMod._programmaticCamera = false;
+        return;
+      }
+      if (!map.isMoving()) MapMod._programmaticCamera = false;
     },
 
     _userClear: function() {
