@@ -50,6 +50,13 @@ describe('PWA install and offline assets', () => {
     // Leaflet removed: the mobile shell now uses MapLibre GL (same engine as desktop).
     expect(serviceWorker).not.toContain('leaflet');
     expect(serviceWorker).toContain('./assets/vendor/fontawesome/css/all.min.css');
+    const { stat } = await import('node:fs/promises');
+    const solidFont = await stat(path.join(root, 'assets/vendor/fontawesome/webfonts/fa-solid-900.woff2'));
+    const brandsFont = await stat(path.join(root, 'assets/vendor/fontawesome/webfonts/fa-brands-400.woff2'));
+    const regularFont = await stat(path.join(root, 'assets/vendor/fontawesome/webfonts/fa-regular-400.woff2'));
+    expect(solidFont.size).toBeLessThan(12_000);
+    expect(brandsFont.size).toBeLessThan(4_000);
+    expect(regularFont.size).toBeLessThan(4_000);
     expect(serviceWorker).toContain('./assets/icons/apple-touch-icon.png');
     expect(serviceWorker).toContain('cache: "reload"');
     expect(serviceWorker).toContain('SKIP_WAITING');

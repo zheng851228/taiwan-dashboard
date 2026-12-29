@@ -138,16 +138,25 @@
       });
   }
 
+  var _camsLoad = null;
+
   window.Data = {
     weather: {},
     weatherState: 'idle',
     camsState: 'idle',
     allCams: function() { return _cams; },
     normalizeCams: normalizeCamList,
+    ensureCams: function() {
+      return Data.loadDynamic();
+    },
     loadDynamic: function() {
+      if (Data.camsState === 'ready' || Data.camsState === 'empty') {
+        return Promise.resolve(_cams);
+      }
+      if (_camsLoad) return _camsLoad;
       Diag.info('開始載入資料...');
       Data.camsState = 'loading';
-      AppServices.loadCams().then(function(payload) {
+      _camsLoad = AppServices.loadCams().then(function(payload) {
         Diag.add('cam-list HTTP 200', 'ok');
         return payload.data;
       }).catch(function(e){
@@ -170,7 +179,10 @@
           setTimeout(function() { Toast.show('\u26a0\ufe0f CCTV \u8cc7\u6599\u672a\u8f09\u5165', 4000); }, 1500);
         }
         Bus.emit('cams:updated');
+        if (Data.camsState === 'error') _camsLoad = null;
+        return _cams;
       });
+      return _camsLoad;
     },
     fetchWeather: function() {
       Data.weatherState = 'loading';
@@ -194,20 +206,7 @@
     }
   };
 
-  // cam-list.json 約 2MB，不在首屏關鍵路徑上：等頁面載入完成、瀏覽器閒置時
-  // 再抓，避免跟首屏 JS/CSS/字型/圖磚搶頻寬。行為不變——資料到達後照常
-  // 觸發 cams:updated，列表與路線攝影機重繪邏輯原本就處理延遲到達。
-  function scheduleCamListLoad() {
-    var run = function() {
-      if (window.Data.camsState === 'idle') window.Data.loadDynamic();
-    };
-    var kick = function() {
-      if ('requestIdleCallback' in window) window.requestIdleCallback(run, { timeout: 5000 });
-      else setTimeout(run, 1500);
-    };
-    if (document.readyState === 'complete') kick();
-    else window.addEventListener('load', kick);
-  }
-  scheduleCamListLoad();
+  // 全國攝影機清單約 2MB，不在手機首屏下載。路線規劃、路況分頁、
+  // 跑山圖層與附近鏡頭會在真正需要時呼叫 Data.ensureCams()。
   window.Data.fetchWeather();
 })();

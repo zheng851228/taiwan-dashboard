@@ -143,6 +143,7 @@ var NearbyMod = {
   },
   // Tools page > nearby cameras: the only phone path into the nearby panel.
   openFromTools: function() {
+    if (window.Data && typeof Data.ensureCams === 'function') Data.ensureCams();
     if (!navigator.geolocation) { Toast.show('\u700f\u89bd\u5668\u4e0d\u652f\u63f4\u5b9a\u4f4d'); return; }
     var navMap = Dom.byId('nav-map');
     if (navMap) navMap.click();
@@ -156,6 +157,7 @@ var NearbyMod = {
     }, LocateMod.reportError, { enableHighAccuracy: true, timeout: 15000, maximumAge: 30000 });
   },
   locateLegacy: function() {
+    if (window.Data && typeof Data.ensureCams === 'function') Data.ensureCams();
     if (!navigator.geolocation) { Toast.show('\u700f\u89bd\u5668\u4e0d\u652f\u63f4\u5b9a\u4f4d'); return; }
     var btn = Dom.byId('js-loc');
     if (btn) btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin text-lg"></i>';

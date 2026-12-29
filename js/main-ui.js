@@ -210,6 +210,9 @@
         }
       });
       NavMod.placeBrand();
+      if ((key === 'list' || key === 'tools') && window.Data && typeof Data.ensureCams === 'function') {
+        Data.ensureCams();
+      }
       if (key === 'map') setTimeout(function() { MapMod.invalidateSize(); }, 50);
     },
     // Phones: the logo (#brand-home, still the "back to the planner" button) lives in the title row
@@ -1271,10 +1274,12 @@
       if (!endpointInput.ok) { Toast.show(endpointInput.message); return; }
       var startVal = endpointInput.startValue;
       var endVal = endpointInput.endValue;
-      // 沿途攝影機屬於路線結果的一部分。清單平常等瀏覽器閒置才抓，
+      // 沿途攝影機屬於路線結果的一部分。全國清單改為需要時才抓，
       // 但路線一開始規劃就先載入，避免路況面板先顯示條件快照的支數、
       // 清單稍後到達再改寫「沿途現場畫面」總數。
-      if (window.Data && Data.camsState === 'idle' && typeof Data.loadDynamic === 'function') {
+      if (window.Data && typeof Data.ensureCams === 'function') {
+        Data.ensureCams();
+      } else if (window.Data && Data.camsState === 'idle' && typeof Data.loadDynamic === 'function') {
         Data.loadDynamic();
       }
       var thisAnalysisVersion = ++RouteMod.analysisVersion;
@@ -1642,6 +1647,7 @@
       var suggestList = Dom.byId('suggest-list');
       if (s) {
         Dom.on(s, 'input', function() {
+          if (window.Data && typeof Data.ensureCams === 'function') Data.ensureCams();
           ListMod.search = s.value.trim().toLowerCase();
           ListMod.visibleLimit = ListMod.PAGE_SIZE;
           Bus.emit('filter:changed');
