@@ -38,7 +38,7 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; worker-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; connect-src 'self' https://taiwan-dashboard-api-production.lucky851228.workers.dev https://taiwan-dashboard-api-staging.lucky851228.workers.dev http://localhost:8787 http://127.0.0.1:8787 http://localhost:8790 http://127.0.0.1:8790 https://*.basemaps.cartocdn.com https://tiles.mapterhorn.com https://api.maptiler.com https://tiles.openfreemap.org; frame-src https://www.youtube-nocookie.com https://www.youtube.com; object-src 'none'; base-uri 'self'; form-action 'self';" />
   <link rel="stylesheet" href="css/tailwind.generated.css?v=45" />
   <link rel="stylesheet" href="assets/vendor/fontawesome/css/all.min.css" />
-  <link rel="stylesheet" href="css/style.css?v=49" />
+  <link rel="stylesheet" href="css/style.css?v=50" />
 </head>
 <body class="text-slate-100" data-route-state="empty">
 <!-- Style-failure sentinels: the card markup is injected by renderStyleRecoveryOverlays()
@@ -353,6 +353,7 @@
         </div>
       </div>
       <div class="condition-head-actions">
+        <button id="js-route-camera-wall" class="condition-icon-btn" type="button" aria-label="路線監視器牆" title="路線監視器牆">牆</button>
         <button id="desktop-condition-info-toggle" class="condition-icon-btn desktop-condition-info-toggle" type="button" aria-label="查看資料說明" title="查看資料說明" aria-expanded="false">
           <i class="fa-solid fa-circle-info"></i>
         </button>
@@ -492,7 +493,7 @@
   <aside id="desktop-cctv-card" class="desktop-only-panel" aria-live="polite">
     <div class="desktop-cctv-heading"><span>沿途 CCTV 影像</span><span id="desktop-cctv-status">等待路線</span></div>
     <div id="desktop-cctv-media" class="desktop-cctv-media"><i class="fa-solid fa-camera"></i><span>建立路線後顯示沿線影像</span></div>
-    <div class="desktop-cctv-meta"><span id="desktop-cctv-name">--</span><div class="desktop-cctv-actions"><button id="desktop-cctv-prev" type="button" aria-label="上一支 CCTV">‹</button><button id="desktop-cctv-next" type="button" aria-label="下一支 CCTV">›</button><button id="desktop-cctv-open" type="button" disabled>查看全部</button></div></div>
+    <div class="desktop-cctv-meta"><span id="desktop-cctv-name">--</span><div class="desktop-cctv-actions"><button id="desktop-cctv-star" type="button" class="camera-star-btn" data-camera-star="" aria-label="收藏目前 CCTV" aria-pressed="false">☆</button><button id="desktop-cctv-prev" type="button" aria-label="上一支 CCTV">‹</button><button id="desktop-cctv-next" type="button" aria-label="下一支 CCTV">›</button><button id="desktop-route-camera-wall" type="button">監視器牆</button><button id="desktop-cctv-open" type="button" disabled>查看全部</button></div></div>
   </aside>
 
 
@@ -557,6 +558,7 @@
       </button>
       <button id="js-rb-clear" class="text-[10px] text-slate-400 hover:text-orange-400 font-bold ml-1">清除</button>
       <button id="js-strip-btn" class="text-[10px] text-orange-400 hover:text-orange-300 font-bold ml-1 flex items-center gap-1"><i class="fa-solid fa-images"></i> 影像</button>
+      <button id="js-route-camera-wall-banner" type="button" class="text-[10px] text-orange-400 hover:text-orange-300 font-bold ml-1">監視器牆</button>
     </div>
   </div>
   <aside class="map-legend glass">
@@ -637,6 +639,7 @@
         <h3 id="traffic-camera-title" class="traffic-section-title">監視器快速搜尋</h3>
         <p class="traffic-section-note">依地區、縣市、關鍵詞找鏡頭</p>
       </div>
+      <button id="js-open-camera-wall" type="button" class="camera-wall-entry">我的監視器牆</button>
       <div class="list-filter-shell sticky top-0 z-10">
         <div id="js-tabs" class="list-tabs-grid" role="group" aria-label="地區">
           <button data-r="all"     class="rtab active">全部</button>
@@ -724,10 +727,15 @@
       <div class="tool-card-head">
         <div class="tool-card-title-group">
           <div>
-            <h2 class="tool-title">我的停靠點 / 收藏</h2>
+            <h2 class="tool-title">我的監視器牆</h2>
           </div>
         </div>
       </div>
+      <p class="tool-note">把常看的路口監視器加成星星，就能在這裡一次看現場畫面。收藏只存在這支裝置。</p>
+      <button id="js-open-camera-wall-tools" type="button" class="ui-setting-row">
+        <span>開啟我的監視器牆</span>
+        <span class="ui-setting-state">查看</span>
+      </button>
       <div id="favorites-tools-list" class="tool-stack">
         <div class="tool-empty">目前還沒有收藏任何停靠點。</div>
       </div>
@@ -842,6 +850,21 @@
     <div id="route-camera-strip-scroll"></div>
   </div>
 
+  <div id="camera-wall" class="camera-wall hidden" aria-hidden="true" role="dialog" aria-labelledby="camera-wall-title">
+    <div class="camera-wall-sheet">
+      <div class="camera-wall-head">
+        <div>
+          <h2 id="camera-wall-title">我的監視器牆</h2>
+          <p id="camera-wall-note" class="camera-wall-note"></p>
+        </div>
+        <button id="camera-wall-close" type="button" class="camera-wall-close" aria-label="關閉監視器牆">關閉</button>
+      </div>
+      <div class="camera-wall-scroll">
+        <div id="camera-wall-grid" class="camera-wall-grid"></div>
+      </div>
+    </div>
+  </div>
+
   <div id="modal" class="fixed inset-0 z-[2000] hidden items-center justify-center p-4">
     <div class="absolute inset-0 bg-black/90 backdrop-blur-md" id="modal-overlay"></div>
     <div id="modal-sh" class="relative w-full max-w-3xl glass rounded-3xl overflow-hidden shadow-2xl flex flex-col scale-95 opacity-0 transition-all duration-300">
@@ -850,9 +873,12 @@
           <h3 id="m-ttl" class="font-black text-lg text-orange-500">影像載入中...</h3>
           <p id="m-org" class="text-xs text-slate-400"></p>
         </div>
-        <button id="modal-close-btn" type="button" class="w-10 h-10 bg-white/10 rounded-full flex items-center justify-center hover:bg-white/20 transition-colors" aria-label="關閉影像">
-          <i class="fa-solid fa-xmark"></i>
-        </button>
+        <div class="flex items-center gap-2">
+          <button id="modal-camera-star" type="button" class="camera-star-btn w-10 h-10 bg-white/10 rounded-full flex items-center justify-center hover:bg-white/20" aria-label="收藏這支監視器" aria-pressed="false">☆</button>
+          <button id="modal-close-btn" type="button" class="w-10 h-10 bg-white/10 rounded-full flex items-center justify-center hover:bg-white/20 transition-colors" aria-label="關閉影像">
+            <i class="fa-solid fa-xmark"></i>
+          </button>
+        </div>
       </div>
       <div id="m-med" class="aspect-video bg-black flex items-center justify-center relative min-h-[180px]"></div>
       <div class="p-4 bg-slate-900/50 text-[10px] text-slate-500 flex justify-between items-center">
@@ -871,8 +897,8 @@
         <div id="info-weather" class="text-xs text-blue-400 mt-1"></div>
       </div>
       <div class="flex items-center gap-2 shrink-0 ml-3">
-        <button id="info-favorite" type="button" class="w-8 h-8 bg-white/10 rounded-full flex items-center justify-center hover:bg-white/20" aria-label="加入收藏">
-          <i class="fa-regular fa-bookmark text-sm" aria-hidden="true"></i>
+        <button id="info-favorite" type="button" class="camera-star-btn w-8 h-8 bg-white/10 rounded-full flex items-center justify-center hover:bg-white/20" aria-label="加入監視器牆" aria-pressed="false">
+          ☆
         </button>
         <button id="info-close" type="button" class="w-8 h-8 bg-white/10 rounded-full flex items-center justify-center hover:bg-white/20" aria-label="關閉資訊">
           <i class="fa-solid fa-xmark text-sm" aria-hidden="true"></i>
@@ -889,8 +915,8 @@
 
 </div>
 
-<script src="js/dist/app.js?v=b9fe8eb"></script>
-<script src="js/dist/app2.js?v=b9fe8eb"></script>
+<script src="js/dist/app.js?v=23f966b"></script>
+<script src="js/dist/app2.js?v=23f966b"></script>
 
 </body>
 </html>

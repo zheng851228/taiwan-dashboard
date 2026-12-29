@@ -244,16 +244,20 @@ var NearbyMod = {
         '<span class="w-2.5 h-2.5 rounded-full inline-block" style="background:'+color+'"></span></div>' +
         '<div class="flex-1 min-w-0"><div class="text-xs font-bold truncate">'+escapeHtml(cam.name)+'</div>' +
         '<div class="text-[10px] text-slate-400">'+escapeHtml(cam.county)+'</div></div>' +
-        '<div class="text-[11px] font-bold text-blue-400 shrink-0">'+distTx+'</div></div>';
+        '<div class="text-[11px] font-bold text-blue-400 shrink-0">'+distTx+'</div>' +
+        '<button type="button" class="camera-star-btn" data-camera-star="'+escapeHtml(cam.id)+'" aria-label="收藏 '+escapeHtml(cam.name)+'" aria-pressed="false">' +
+        (window.CameraWall && CameraWall.starSvg ? CameraWall.starSvg(false) : '☆') + '</button></div>';
     });
     list.innerHTML = html;
     var camMap = {};
     Data.allCams().forEach(function(c) { camMap[c.id] = c; });
     Dom.queryAll('.nearby-cam-item', list).forEach(function(item) {
-      Dom.on(item, 'click', function() {
+      Dom.on(item, 'click', function(event) {
+        if (event.target && event.target.closest && event.target.closest('[data-camera-star]')) return;
         var cam = camMap[item.dataset.id];
         if (cam) { Bus.emit('camera:open', cam); Bus.emit('map:request', { action: 'set-view', center: [cam.lat, cam.lng], zoom: 14 }); }
       });
+      if (window.CameraWall) CameraWall.syncStarButtons();
     });
   },
   show: function() {
@@ -737,8 +741,12 @@ var RouteStripMod = (function() {
         '<div class="strip-cam-info">' +
           '<div class="strip-cam-name">' + escapeHtml(cam.name) + '</div>' +
           '<div class="strip-cam-meta">' + badgeHtml + '<span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + escapeHtml(cam.county + wTxt) + '</span></div>' +
-        '</div>';
-      Dom.on(card, 'click', function() {
+        '</div>' +
+        '<button type="button" class="camera-star-btn strip-cam-star" data-camera-star="' + escapeHtml(cam.id) + '" aria-label="收藏 ' + escapeHtml(cam.name) + '" aria-pressed="false">' +
+          (window.CameraWall && CameraWall.starSvg ? CameraWall.starSvg(false) : '☆') +
+        '</button>';
+      Dom.on(card, 'click', function(event) {
+        if (event.target && event.target.closest && event.target.closest('[data-camera-star]')) return;
         var allCams = Data.allCams();
         var found = null;
         for (var i = 0; i < allCams.length; i++) { if (allCams[i].id === cam.id) { found = allCams[i]; break; } }
@@ -781,6 +789,8 @@ var RouteStripMod = (function() {
         };
       });
     }
+    if (window.FavoritesMod) FavoritesMod.syncButtons();
+    if (window.CameraWall) CameraWall.syncStarButtons();
   },
   hide: function() {
     var panel = Dom.byId('route-camera-strip');

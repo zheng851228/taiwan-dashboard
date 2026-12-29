@@ -22,8 +22,12 @@
       var existing = list.findIndex(function(item) { return item.id === cam.id; });
       if (existing >= 0) {
         list.splice(existing, 1);
-        Toast.show('已從收藏移除');
+        Toast.show('已從監視器牆移除');
       } else {
+        if (list.length >= 24) {
+          Toast.show('監視器牆最多收藏 24 支，請先移除幾支再加入');
+          return;
+        }
         list.unshift({
           id: cam.id,
           type: cam.type || 'cctv',
@@ -31,30 +35,35 @@
           lat: cam.lat,
           lng: cam.lng,
           county: cam.county,
+          url: cam.url || cam.imageUrl || '',
           savedAt: Date.now()
         });
-        Toast.show('已加入收藏');
+        Toast.show('已加入我的監視器牆');
       }
       FavoritesMod.save(list.slice(0, 24));
       FavoritesMod.renderAll();
+      Bus.emit('favorite:changed');
+    },
+    starHtml: function(active) {
+      if (window.CameraWall && typeof CameraWall.starSvg === 'function') return CameraWall.starSvg(active);
+      return active ? '★' : '☆';
     },
     syncButtons: function() {
       var selected = selectedCamera;
       Dom.queryAll('.card-favorite-btn').forEach(function(btn) {
         var active = FavoritesMod.has(btn.dataset.favoriteId);
         btn.classList.toggle('active', active);
-        btn.innerHTML = active
-          ? '<i class="fa-solid fa-bookmark text-xs"></i>'
-          : '<i class="fa-regular fa-bookmark text-xs"></i>';
+        btn.setAttribute('aria-pressed', String(active));
+        btn.innerHTML = FavoritesMod.starHtml(active);
       });
       var infoBtn = Dom.byId('info-favorite');
       if (infoBtn) {
         var activeInfo = !!(selected && FavoritesMod.has(selected.id));
         infoBtn.classList.toggle('active', activeInfo);
-        infoBtn.innerHTML = activeInfo
-          ? '<i class="fa-solid fa-bookmark text-sm"></i>'
-          : '<i class="fa-regular fa-bookmark text-sm"></i>';
+        infoBtn.setAttribute('aria-pressed', String(activeInfo));
+        infoBtn.innerHTML = FavoritesMod.starHtml(activeInfo);
       }
+      if (window.CameraWall && typeof CameraWall.syncStarButtons === 'function') CameraWall.syncStarButtons();
     },
     renderList: function(targetId) {
       var el = Dom.byId(targetId);
@@ -90,6 +99,7 @@
           var next = FavoritesMod.load().filter(function(item) { return item.id !== btn.dataset.removeFavorite; });
           FavoritesMod.save(next);
           FavoritesMod.renderAll();
+          Bus.emit('favorite:changed');
         });
       });
     },

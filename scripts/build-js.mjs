@@ -57,6 +57,7 @@ const APP_FILES_B = [
   'js/route-navigation-model.js',
   'js/route-conditions.js',
   'js/ride-tools.js',
+  'js/camera-wall.js',
   'js/desktop-bootstrap.js',
   'js/map-geo-utils.js',
   'js/openfreemap-basemap.js',
