@@ -38,7 +38,7 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; worker-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; connect-src 'self' https://taiwan-dashboard-api-production.lucky851228.workers.dev https://taiwan-dashboard-api-staging.lucky851228.workers.dev http://localhost:8787 http://127.0.0.1:8787 http://localhost:8790 http://127.0.0.1:8790 https://*.basemaps.cartocdn.com https://tiles.mapterhorn.com https://api.maptiler.com https://tiles.openfreemap.org; frame-src https://www.youtube-nocookie.com https://www.youtube.com; object-src 'none'; base-uri 'self'; form-action 'self';" />
   <link rel="stylesheet" href="css/tailwind.generated.css?v=45" />
   <link rel="stylesheet" href="assets/vendor/fontawesome/css/all.min.css" />
-  <link rel="stylesheet" href="css/style.css?v=50" />
+  <link rel="stylesheet" href="css/style.css?v=51" />
 </head>
 <body class="text-slate-100" data-route-state="empty">
 <!-- Style-failure sentinels: the card markup is injected by renderStyleRecoveryOverlays()
@@ -856,6 +856,9 @@
         <div>
           <h2 id="camera-wall-title">我的監視器牆</h2>
           <p id="camera-wall-note" class="camera-wall-note"></p>
+          <p id="camera-wall-rain-summary" class="camera-wall-rain-summary" hidden></p>
+          <p id="camera-wall-rain-source" class="camera-wall-rain-source"></p>
+          <button id="camera-wall-rain-filter" type="button" class="camera-wall-rain-filter" hidden aria-pressed="false">只看有雨</button>
         </div>
         <button id="camera-wall-close" type="button" class="camera-wall-close" aria-label="關閉監視器牆">關閉</button>
       </div>
@@ -872,6 +875,7 @@
         <div>
           <h3 id="m-ttl" class="font-black text-lg text-orange-500">影像載入中...</h3>
           <p id="m-org" class="text-xs text-slate-400"></p>
+          <p id="m-rain" class="rain-badge-row mt-1"></p>
         </div>
         <div class="flex items-center gap-2">
           <button id="modal-camera-star" type="button" class="camera-star-btn w-10 h-10 bg-white/10 rounded-full flex items-center justify-center hover:bg-white/20" aria-label="收藏這支監視器" aria-pressed="false">☆</button>
@@ -895,6 +899,8 @@
         <div id="info-county" class="text-xs text-slate-400 mt-0.5"></div>
         <div id="info-type" class="text-xs text-slate-500 mt-0.5"></div>
         <div id="info-weather" class="text-xs text-blue-400 mt-1"></div>
+        <div id="info-rain" class="rain-badge-row mt-1"></div>
+        <div id="info-rain-source" class="text-[11px] text-slate-500 mt-0.5"></div>
       </div>
       <div class="flex items-center gap-2 shrink-0 ml-3">
         <button id="info-favorite" type="button" class="camera-star-btn w-8 h-8 bg-white/10 rounded-full flex items-center justify-center hover:bg-white/20" aria-label="加入監視器牆" aria-pressed="false">
@@ -915,8 +921,8 @@
 
 </div>
 
-<script src="js/dist/app.js?v=23f966b"></script>
-<script src="js/dist/app2.js?v=23f966b"></script>
+<script src="js/dist/app.js?v=4ac825d"></script>
+<script src="js/dist/app2.js?v=4ac825d"></script>
 
 </body>
 </html>

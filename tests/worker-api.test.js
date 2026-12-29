@@ -216,6 +216,17 @@ describe('Worker v2 fixture API', () => {
     expect(weather.data['\u5b9c\u862d\u7e23'].source).toBe('DEMO');
   });
 
+  it('serves fixture rainfall stations without upstream access', async () => {
+    const response = await worker.fetch(new Request('https://worker.test/v2/rain'), env);
+    const body = await response.json();
+    expect(response.status).toBe(200);
+    expect(body.status).toBe('ok');
+    expect(body.data.source).toBe('CWA');
+    expect(body.data.dataset).toBe('O-A0002-001');
+    expect(body.data.stations.length).toBeGreaterThan(0);
+    expect(body.data.dataMode).toBe('fixture');
+  });
+
   it('returns 422 without geometry when the rerouted path is still prohibited', async () => {
     const shape = encodePolyline6([[25.0478, 121.517], [24.95, 121.65], [24.757, 121.753]]);
     vi.stubGlobal('fetch', vi.fn(async (url) => {

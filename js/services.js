@@ -153,6 +153,10 @@
       return requestJson(Config.WORKER_BASE + '/v2/events', null, 'events');
     },
 
+    loadRain: function() {
+      return requestJson(Config.WORKER_BASE + '/v2/rain', null, 'rain');
+    },
+
     loadWeather: function() {
       setDataStatus('weather', 'loading');
       return requestJson(Config.WORKER_BASE + '/v2/weather', null, 'weather')
