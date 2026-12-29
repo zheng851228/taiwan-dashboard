@@ -1,4 +1,4 @@
-const CACHE_VERSION = "409533d";
+const CACHE_VERSION = "01bc1a3";
 const SHELL_CACHE = `twdash-shell-${CACHE_VERSION}`;
 const LEGACY_AUTO_UPDATE_CACHE = "twdash-shell-v12";
 
@@ -19,9 +19,9 @@ const SHELL_URLS = [
   "./assets/vendor/fontawesome/webfonts/fa-brands-400.woff2",
   "./css/tailwind.generated.css?v=45",
   "./css/style.css?v=49",
-  "./js/dist/app.js?v=409533d",
-  "./js/dist/app2.js?v=409533d",
-  "./js/dist/desktop.js?v=409533d",
+  "./js/dist/app.js?v=01bc1a3",
+  "./js/dist/app2.js?v=01bc1a3",
+  "./js/dist/desktop.js?v=01bc1a3",
 ];
 
 const API_PATTERNS = [
