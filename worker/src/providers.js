@@ -1,4 +1,11 @@
 import { decodePolyline6, encodePolyline6, haversineKm, mergeLegShapes } from './polyline.js';
+import {
+  buildRoadSearchQuery,
+  buildStructuredStreet,
+  houseNumberMatches,
+  nominatimCityName,
+  parseTaiwanAddress
+} from './taiwan-address.js';
 import { classifyRoadEvent, roadEventIdentity } from './road-events.js';
 import { validateRouteEdges } from './rules.js';
 import { assertSnapshotHonestForWrite } from './snapshot-honesty.js';
@@ -1863,9 +1870,14 @@ async function edgeCachedJson(cacheUrl, ttlSeconds, loader) {
   return value;
 }
 
-async function nominatimSearch(normalizedQuery, env) {
+async function nominatimSearch(normalizedQuery, env, structured = null) {
   const url = new URL('https://nominatim.openstreetmap.org/search');
-  url.searchParams.set('q', /台灣|taiwan/i.test(normalizedQuery) ? normalizedQuery : `${normalizedQuery} 台灣`);
+  if (structured && structured.street) {
+    url.searchParams.set('street', structured.street);
+    if (structured.city) url.searchParams.set('city', structured.city);
+  } else {
+    url.searchParams.set('q', /台灣|taiwan/i.test(normalizedQuery) ? normalizedQuery : `${normalizedQuery} 台灣`);
+  }
   url.searchParams.set('format', 'jsonv2');
   url.searchParams.set('limit', '8');
   url.searchParams.set('countrycodes', 'tw');
@@ -1916,33 +1928,21 @@ async function photonSearch(normalizedQuery) {
       lat: coords[1],
       lon: coords[0],
       type: props.osm_value || props.type || 'place',
-      importance: 0
+      importance: 0,
+      address: {
+        house_number: props.housenumber || '',
+        road: props.street || '',
+        suburb: props.district || '',
+        city: props.city || props.county || ''
+      }
     };
   });
 }
 
-export async function geocodePlace(query, env = {}) {
-  const originalQuery = String(query || '').trim();
-  const normalizedQuery = buildNominatimPlaceQuery(originalQuery);
-  let payload = [];
-  try {
-    payload = await nominatimSearch(normalizedQuery, env);
-  } catch (error) {
-    if (!error.throttled) console.warn(`geocode: Nominatim failed (${error.message}); trying Photon`);
-    payload = null;
-  }
-  if (!Array.isArray(payload) || !payload.length) {
-    try {
-      const fallback = await photonSearch(normalizedQuery);
-      if (fallback.length || !Array.isArray(payload)) payload = fallback;
-    } catch (error) {
-      if (!Array.isArray(payload)) throw error;
-      console.warn(`geocode: Photon failed too (${error.message})`);
-    }
-  }
+function rankGeocodePlaces(payload, originalQuery) {
   const seen = new Set();
   const adminMatch = normalizePlaceText(originalQuery).match(/^(.+?[縣市])/);
-  const places = (payload || []).map((item) => ({
+  return (payload || []).map((item) => ({
     name: String(item.name || item.display_name || '').split(',')[0].trim(),
     displayName: item.display_name || '',
     sub: String(item.display_name || '').split(',').slice(1, 3).join('、').trim(),
@@ -1950,6 +1950,7 @@ export async function geocodePlace(query, env = {}) {
     lng: Number(item.lon),
     type: item.type || item.category || 'place',
     importance: Number(item.importance || 0),
+    houseNumber: (item.address && item.address.house_number) || '',
     relevance: geocodeRelevance(item, originalQuery)
   })).filter((item) => {
     if (!Number.isFinite(item.lat) || !Number.isFinite(item.lng)) return false;
@@ -1959,7 +1960,107 @@ export async function geocodePlace(query, env = {}) {
     seen.add(key);
     return true;
   }).sort((a, b) => b.relevance - a.relevance);
-  return places.map(({ relevance, ...item }) => item);
+}
+
+function publicGeocodePlaces(places, extras = {}) {
+  return places.map(({ relevance, houseNumber, ...item }) => ({
+    ...item,
+    approximate: Boolean(extras.approximate),
+    precision: extras.precision || (extras.approximate ? 'road' : 'place'),
+    sub: extras.approximate
+      ? ['概略位置', item.sub].filter(Boolean).join(' · ')
+      : item.sub
+  }));
+}
+
+async function searchNominatimOrPhoton(normalizedQuery, env, structured = null) {
+  let payload = [];
+  try {
+    payload = await nominatimSearch(normalizedQuery, env, structured);
+  } catch (error) {
+    if (!error.throttled) console.warn(`geocode: Nominatim failed (${error.message}); trying Photon`);
+    payload = null;
+  }
+  if (!Array.isArray(payload) || !payload.length) {
+    try {
+      const photonQuery = structured && structured.street
+        ? [structured.street, structured.city].filter(Boolean).join(' ')
+        : normalizedQuery;
+      const fallback = await photonSearch(photonQuery);
+      if (fallback.length || !Array.isArray(payload)) payload = fallback;
+    } catch (error) {
+      if (!Array.isArray(payload)) throw error;
+      console.warn(`geocode: Photon failed too (${error.message})`);
+    }
+  }
+  return payload;
+}
+
+function exactHouseMatches(places, parsed) {
+  return places.filter((place) => houseNumberMatches(place.houseNumber, parsed.houseNumber)
+    || houseNumberMatches(
+      (String(place.displayName).match(/(?:^|,\s*)(\d+(?:之\d+)?)(?:,|\s)/) || [])[1],
+      parsed.houseNumber
+    ));
+}
+
+async function geocodeStreetAddress(originalQuery, parsed, env) {
+  const structured = {
+    street: buildStructuredStreet(parsed),
+    city: nominatimCityName(parsed)
+  };
+  let payload = [];
+  let nominatimFailed = false;
+  try {
+    payload = await nominatimSearch('', env, structured);
+  } catch (error) {
+    nominatimFailed = true;
+    if (!error.throttled) console.warn(`geocode: Nominatim structured search failed (${error.message})`);
+    payload = null;
+  }
+
+  let places = rankGeocodePlaces(payload || [], originalQuery);
+  const exact = exactHouseMatches(places, parsed);
+  if (exact.length) return publicGeocodePlaces(exact, { approximate: false, precision: 'house' });
+  if (places.length) return publicGeocodePlaces(places, { approximate: true, precision: 'road' });
+
+  const roadQuery = buildRoadSearchQuery(parsed);
+  if (!nominatimFailed) {
+    try {
+      const roadPayload = await nominatimSearch(roadQuery, env);
+      places = rankGeocodePlaces(roadPayload || [], originalQuery);
+      if (places.length) return publicGeocodePlaces(places, { approximate: true, precision: 'road' });
+    } catch (error) {
+      if (!error.throttled) console.warn(`geocode: Nominatim road fallback failed (${error.message})`);
+    }
+  }
+
+  try {
+    const photonQuery = [structured.street, parsed.district, structured.city].filter(Boolean).join(' ');
+    const fallback = await photonSearch(photonQuery);
+    places = rankGeocodePlaces(fallback, originalQuery);
+    const photonExact = exactHouseMatches(places, parsed);
+    if (photonExact.length) return publicGeocodePlaces(photonExact, { approximate: false, precision: 'house' });
+    if (places.length) return publicGeocodePlaces(places, { approximate: true, precision: 'road' });
+
+    const photonRoad = await photonSearch([parsed.road + (parsed.section || ''), parsed.district, structured.city].filter(Boolean).join(' '));
+    places = rankGeocodePlaces(photonRoad, originalQuery);
+    if (places.length) return publicGeocodePlaces(places, { approximate: true, precision: 'road' });
+  } catch (error) {
+    if (nominatimFailed) throw error;
+    console.warn(`geocode: Photon address fallback failed (${error.message})`);
+  }
+  return [];
+}
+
+export async function geocodePlace(query, env = {}) {
+  const originalQuery = String(query || '').trim();
+  const parsedAddress = parseTaiwanAddress(originalQuery);
+  if (parsedAddress) return geocodeStreetAddress(originalQuery, parsedAddress, env);
+
+  const normalizedQuery = buildNominatimPlaceQuery(originalQuery);
+  const payload = await searchNominatimOrPhoton(normalizedQuery, env);
+  return publicGeocodePlaces(rankGeocodePlaces(payload, originalQuery), { approximate: false, precision: 'place' });
 }
 
 const MAP_HOSTS = new Set([

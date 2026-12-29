@@ -398,6 +398,10 @@
   };
 
   var _geocodeCache = {};
+  var _geocodeMeta = {};
+  window.getGeocodeMeta = function(name) {
+    return _geocodeMeta[String(name || '').trim()] || null;
+  };
   window.geocodeName = function(name) {
     name = name.trim();
     if (_geocodeCache[name]) return Promise.resolve(_geocodeCache[name]);
@@ -408,6 +412,11 @@
         && candidate.indexOf(' ') === -1
         && normalizeSearchText(candidate) !== normalizeSearchText(name);
     });
+    function rememberPlace(payload) {
+      var first = payload && payload.data && payload.data[0];
+      if (first) _geocodeMeta[name] = first;
+      return first;
+    }
     function pointFromPayload(payload) {
       var data = payload.data || [];
       if (data.length > 0) {
@@ -416,9 +425,13 @@
       return null;
     }
     return AppServices.searchPlaces(name).then(function(payload) {
+      rememberPlace(payload);
       var result = pointFromPayload(payload);
       if (result || !fallback) return result;
-      return AppServices.searchPlaces(fallback).then(pointFromPayload);
+      return AppServices.searchPlaces(fallback).then(function(fallbackPayload) {
+        rememberPlace(fallbackPayload);
+        return pointFromPayload(fallbackPayload);
+      });
     }).then(function(result) {
       if (result) {
         _geocodeCache[name] = result;
