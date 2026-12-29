@@ -74,10 +74,42 @@ test('ignores an arbitrary Worker override and keeps the production origin', asy
   await expect(page.locator('#route-collapsed:visible, #route-expanded:visible')).toBeVisible();
 });
 
+function isNationwideCameraRequest(urlString) {
+  const url = new URL(urlString);
+  if (url.pathname.endsWith('/cam-list.json')) return true;
+  return url.pathname.endsWith('/v2/cams') && !url.searchParams.has('bbox');
+}
+
 // The app's service worker forwards fetches Playwright cannot intercept; once it controls the page
-// the idle cam-list.json load would bypass the stub below and read the real 2MB snapshot.
+// the camera list load would bypass the stub below and read the real 2MB snapshot.
 test.describe('pages camera snapshot', () => {
   test.use({ serviceWorkers: 'block' });
+
+test('does not download the nationwide camera list on first paint', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'iphone', 'Mobile first-load camera deferral runs on iPhone.');
+  const nationwide = [];
+  page.on('request', (request) => {
+    if (isNationwideCameraRequest(request.url())) nationwide.push(request.url());
+  });
+
+  await page.goto(WORKER);
+  await expect(page.locator('#route-collapsed, #route-expanded').first()).toBeVisible();
+  await waitForMapReady(page);
+  await page.waitForTimeout(1500);
+  expect(nationwide).toEqual([]);
+  expect(await page.evaluate(() => Data.camsState)).toBe('idle');
+});
+
+test('loads the nationwide camera list when the traffic tab opens', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'iphone', 'Traffic-tab camera load runs on iPhone.');
+  await page.goto(WORKER);
+  await waitForMapReady(page);
+  expect(await page.evaluate(() => Data.camsState)).toBe('idle');
+  await openList(page);
+  await expect.poll(() => page.evaluate(() => Data.camsState)).toBe('ready');
+  await expect(page.locator('#traffic-camera-title')).toHaveText('監視器快速搜尋');
+  await expect(page.locator('.cam-card').first()).toBeVisible();
+});
 
 test('loads the validated Pages camera snapshot without waiting for the production Worker', async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== 'desktop-chromium', 'Camera snapshot behavior runs once.');
@@ -99,6 +131,7 @@ test('loads the validated Pages camera snapshot without waiting for the producti
   }));
 
   await page.goto('/');
+  await openList(page);
   await expect.poll(() => page.evaluate(() => ({
     state: Data.camsState,
     ids: Data.allCams().map(camera => camera.id)
@@ -1215,6 +1248,7 @@ test('keeps a saved camera after reload', async ({ page }) => {
 test('keeps all large camera result sets reachable through progressive loading', async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== 'desktop-chromium', 'Synthetic large-list verification runs once.');
   await page.goto(WORKER);
+  await page.evaluate(() => Data.ensureCams());
   await expect.poll(() => page.evaluate(() => Data.allCams().length)).toBeGreaterThan(0);
   await page.evaluate(() => {
     const source = Data.allCams()[0];

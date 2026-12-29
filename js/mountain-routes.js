@@ -270,6 +270,7 @@
   }
 
   function selectRoute(routeId, fit) {
+    if (window.Data && typeof Data.ensureCams === 'function') Data.ensureCams();
     state = reduceState(state, { type: 'select-route', routeId: routeId });
     state = reduceState(state, { type: 'close-list' });
     state.selectedRouteId = routeId;
@@ -313,6 +314,9 @@
 
   function toggleLayer() {
     state = reduceState(state, { type: 'toggle-layer' });
+    if (state.layerEnabled && window.Data && typeof Data.ensureCams === 'function') {
+      Data.ensureCams();
+    }
     if (!state.layerEnabled) {
       matchedCams = [];
       setBodyPreview(false);
