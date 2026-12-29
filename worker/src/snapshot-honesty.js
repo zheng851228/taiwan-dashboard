@@ -149,6 +149,7 @@ export function buildSnapshotHealthRecord({
       : (previous && previous.lastFailureAt) || null,
     lastSuccessAt: succeeded
       ? at
-      : (previous && previous.lastSuccessAt) || null
+      : (previous && previous.lastSuccessAt) || null,
+    tdxAttemptAt: (previous && previous.tdxAttemptAt) || null
   };
 }

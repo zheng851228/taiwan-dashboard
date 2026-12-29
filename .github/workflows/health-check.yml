@@ -7,6 +7,7 @@ on:
 
 permissions:
   contents: read
+  issues: write
 
 jobs:
   check:
@@ -19,13 +20,17 @@ jobs:
       TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
       TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
       RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      GH_TOKEN: ${{ github.token }}
+      OUTAGE_LABEL: ops-outage
+      OUTAGE_TITLE: '[資料源異常] 關鍵路況資料源降級'
     steps:
       - uses: actions/checkout@v7
-      - name: Check API, site and map tiles
+      - name: Check API, site, map tiles and key data sources
         shell: bash
         run: |
           set -uo pipefail
           fails=()
+          source_fails=()
 
           code=$(curl -s -o health.json -w '%{http_code}' --max-time 30 --retry 2 --retry-delay 5 "$HEALTH_URL" || true)
           if [ "$code" != "200" ]; then
@@ -34,8 +39,6 @@ jobs:
             if ! jq -e . health.json >/dev/null 2>&1; then
               fails+=("API 回傳非 JSON")
             else
-              # Data-source failures are reported by the Worker itself (Telegram, once per incident);
-              # this watchdog only covers the Worker being down or its cron no longer running.
               ts=$(jq -r '
                 (.data.updatedAt // .data.runAt) as $t
                 | if $t == null then "null"
@@ -50,6 +53,19 @@ jobs:
                   fails+=("健康紀錄已過期 $((age/60)) 分鐘")
                 fi
               fi
+
+              status=$(jq -r '.status // empty' health.json)
+              echo "health status: ${status:-unknown}"
+              if [ "$status" = "degraded" ] || [ "$status" = "partial" ]; then
+                source_fails+=("健康狀態為 ${status}")
+              fi
+              for provider in TDX THB CWA CCTV; do
+                pstatus=$(jq -r --arg name "$provider" '.data.providers[$name].status // empty' health.json)
+                echo "provider ${provider}: ${pstatus:-unknown}"
+                if [ "$pstatus" = "failed" ]; then
+                  source_fails+=("${provider} 失敗")
+                fi
+              done
             fi
           fi
 
@@ -66,8 +82,30 @@ jobs:
             fails+=("地圖圖磚異常 (HTTP ${tile_code:-000})")
           fi
 
+          if ! gh label list --limit 200 | grep -q "^${OUTAGE_LABEL}"; then
+            gh label create "$OUTAGE_LABEL" --color B60205 --description "關鍵資料源或服務異常" || true
+          fi
+          existing=$(gh issue list --label "$OUTAGE_LABEL" --state open --json number --jq '.[0].number // empty')
+
+          if [ "${#source_fails[@]}" -gt 0 ]; then
+            body=$(printf '關鍵資料源異常，同一輪故障只保留這一則 issue。\n\n%s\n\n健康檢查：%s\n執行紀錄：%s\n' "$(printf -- '- %s\n' "${source_fails[@]}")" "$HEALTH_URL" "$RUN_URL")
+            if [ -n "$existing" ]; then
+              echo "Outage issue #${existing} already open; not commenting again"
+            else
+              gh issue create --title "$OUTAGE_TITLE" --label "$OUTAGE_LABEL" --body "$body"
+            fi
+          elif [ -n "$existing" ] && [ "${#fails[@]}" -eq 0 ]; then
+            gh issue comment "$existing" --body "資料源已恢復，自動關閉。執行紀錄：${RUN_URL}"
+            gh issue close "$existing"
+            echo "Closed recovered outage issue #${existing}"
+          fi
+
           if [ "${#fails[@]}" -eq 0 ]; then
-            echo "All checks passed"
+            if [ "${#source_fails[@]}" -gt 0 ]; then
+              echo "Key data sources degraded; outage issue is the owner notification"
+            else
+              echo "All checks passed"
+            fi
             exit 0
           fi
 

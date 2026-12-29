@@ -106,6 +106,7 @@ describe('路況 tab markup', () => {
     expect(html).toContain('即時道路事件');
     expect(html).toContain('id="traffic-events-note"');
     expect(html).toContain('id="traffic-events-list"');
+    expect(html).toContain('全國國道與省道');
     expect(html).toContain('id="traffic-mountain-section"');
     expect(html).toContain('熱門跑山路線');
     expect(html).toContain('id="traffic-mountain-strip"');
@@ -173,6 +174,50 @@ describe('TrafficDashboard event list and honest fallbacks', () => {
     expect(note).toMatch(/公路局|省道/);
     expect(note).toMatch(/未將缺少資料視為沒有事件|不會當成沒有事件/);
     expect(note).not.toMatch(/全台無施工|目前沒有道路事件/);
+  });
+
+  it('reads nationwide events from the snapshot payload instead of corridor conditions', async () => {
+    const { dashboard } = await loadTrafficDashboard();
+    const snapshot = dashboard.eventsFromNationwidePayload({
+      status: 'ok',
+      data: {
+        available: true,
+        events: SAMPLE_CONDITIONS.sections[0].incidents.concat(SAMPLE_CONDITIONS.sections[1].incidents),
+        incidentCoverage: SAMPLE_CONDITIONS.incidentCoverage,
+        issues: []
+      }
+    });
+    expect(dashboard.mergeEvents([snapshot.events]).map((event) => event.id).sort()).toEqual(['fw-1', 'nopath', 'thb-1']);
+    expect(dashboard.refreshUsesRoutePlanning()).toBe(false);
+  });
+
+  it('keeps TDX-down nationwide payloads from looking like a clear road', async () => {
+    const { dashboard } = await loadTrafficDashboard();
+    const snapshot = dashboard.eventsFromNationwidePayload({
+      status: 'partial',
+      message: 'TDX 道路事件暫時無法取得。未將缺少資料視為沒有事件。',
+      data: {
+        available: false,
+        events: [],
+        incidentCoverage: {
+          requestedScopes: ['highway:live', 'highway:scheduled', 'freeway:live'],
+          readyScopes: [],
+          failedScopes: ['highway:live', 'highway:scheduled', 'freeway:live']
+        },
+        providers: { TDX: { status: 'failed' }, THB: { status: 'ok' } }
+      }
+    });
+    expect(snapshot.events).toEqual([]);
+    const note = dashboard.coverageNote({
+      coverage: snapshot.coverage,
+      health: { providers: snapshot.providers },
+      issues: snapshot.issues,
+      eventCount: 0,
+      available: snapshot.available
+    });
+    expect(note).toMatch(/無法取得|暫時無法/);
+    expect(note).toMatch(/未將缺少資料視為沒有事件|不會當成沒有事件/);
+    expect(note).not.toMatch(/目前沒有施工|全台無施工/);
   });
 
   it('renders Traditional Chinese event cards and omits map jump when coordinates are missing', async () => {

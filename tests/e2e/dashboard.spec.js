@@ -1229,6 +1229,22 @@ test('preserves ordered Google Maps waypoints when importing a route', async ({ 
   );
 });
 
+test('lists nationwide road events on the 路況 tab without planning corridor routes', async ({ page }) => {
+  const routePosts = [];
+  page.on('request', (request) => {
+    if (request.method() === 'POST' && request.url().includes('/v2/routes')) routePosts.push(request.url());
+  });
+  await page.goto(WORKER);
+  await openList(page);
+  await expect(page.locator('#traffic-events-section')).toBeVisible();
+  await expect(page.locator('#traffic-mountain-strip .traffic-mountain-card').first()).toBeVisible();
+  await expect(page.locator('#js-search')).toBeVisible();
+  await expect(page.locator('#traffic-events-list .traffic-event-card').first()).toBeVisible();
+  await expect(page.locator('#traffic-events-list')).toContainText('國道1號施工');
+  await expect(page.locator('#traffic-events-note')).not.toContainText('目前沒有可列出的道路事件');
+  expect(routePosts).toEqual([]);
+});
+
 test('keeps a saved camera after reload', async ({ page }) => {
   await page.goto(WORKER);
   await openList(page);

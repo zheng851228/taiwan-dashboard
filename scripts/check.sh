@@ -42,6 +42,9 @@ node --check worker/src/conditions.js
 node --check worker/src/provider-snapshot.js
 node --check worker/src/providers.js
 node --check worker/src/index.js
+node --check worker/src/monitor.js
+node --check worker/src/nationwide-events.js
+node --check worker/src/cron-budget.js
 node --check scripts/taiwan-route-cases.mjs
 node --check scripts/audit-taiwan-routes.mjs
 node --check scripts/build-provider-snapshot.mjs
