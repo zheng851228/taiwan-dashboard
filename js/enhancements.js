@@ -1155,12 +1155,15 @@ var PlaceSuggest = {
       if (!results.length) { hide(); return; }
       box.innerHTML = results.map(function(r, index) {
         var icon = hasCoordinates(r) ? 'fa-location-dot' : 'fa-road';
-        return '<div id="' + suggestId + '-option-' + index + '" role="option" aria-selected="false"'
+        var navHtml = hasCoordinates(r) && window.RouteNavigationModel && window.RouteNavigationModel.destinationLinkHtml
+          ? window.RouteNavigationModel.destinationLinkHtml(r.lat, r.lng)
+          : '';
+        return '<div class="suggest-row"><div id="' + suggestId + '-option-' + index + '" role="option" aria-selected="false"'
           + ' class="suggest-item" data-index="' + index + '">'
           + '<i class="fa-solid ' + icon + ' suggest-icon"></i>'
           + '<span class="suggest-name">' + escapeHtml(r.name) + '</span>'
           + '<span class="suggest-sub">' + escapeHtml(r.sub||'') + '</span>'
-          + '</div>';
+          + '</div>' + navHtml + '</div>';
       }).join('');
       box.classList.add('visible');
       inp.setAttribute('aria-expanded', 'true');
@@ -1179,6 +1182,7 @@ var PlaceSuggest = {
     });
 
     function activateOption(event) {
+      if (event.target.closest('.google-nav-btn')) return;
       var itemEl = event.target.closest('.suggest-item');
       if (!itemEl || !box.contains(itemEl)) return;
       event.preventDefault();

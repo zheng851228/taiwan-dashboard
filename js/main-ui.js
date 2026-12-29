@@ -1187,6 +1187,14 @@
         playBtn.textContent = cam.type === 'youtube' ? '\u25B6 \u958b\u555f YouTube' : '\u25B6 \u958b\u555f\u5f71\u50cf';
         playBtn.style.display = (cam.url || cam.videoId) ? 'block' : 'none';
       }
+      var googleNav = Dom.byId('info-google-nav');
+      if (googleNav) {
+        var href = window.RouteNavigationModel && window.RouteNavigationModel.destinationUrl
+          ? window.RouteNavigationModel.destinationUrl(cam.lat, cam.lng != null ? cam.lng : cam.lon)
+          : '#';
+        googleNav.href = href;
+        googleNav.classList.toggle('hidden', href === '#');
+      }
       panel.classList.remove('hidden');
       panel.classList.add('flex');
       Bus.emit('camera:selected', cam);
@@ -1196,6 +1204,11 @@
       if (panel) { panel.classList.add('hidden'); panel.classList.remove('flex'); }
       var thumbEl = Dom.byId('info-thumb');
       if (thumbEl) thumbEl.classList.remove('visible');
+      var googleNav = Dom.byId('info-google-nav');
+      if (googleNav) {
+        googleNav.href = '#';
+        googleNav.classList.add('hidden');
+      }
       InfoMod.current = null;
       Bus.emit('camera:closed');
     }
@@ -1634,11 +1647,14 @@
         }
         wrap.innerHTML = groups.map(function(group) {
           var itemsHtml = group.items.map(function(item) {
-            return '<div class="suggest-item" data-type="' + group.key + '" data-name="' + escapeHtml(item.name) + '" data-lat="' + (Number(item.lat) || '') + '" data-lng="' + (Number(item.lng) || '') + '" data-cam-id="' + escapeHtml(item.camId || '') + '">'
+            var navHtml = window.RouteNavigationModel && window.RouteNavigationModel.destinationLinkHtml
+              ? window.RouteNavigationModel.destinationLinkHtml(item.lat, item.lng)
+              : '';
+            return '<div class="suggest-row"><div class="suggest-item" data-type="' + group.key + '" data-name="' + escapeHtml(item.name) + '" data-lat="' + (Number(item.lat) || '') + '" data-lng="' + (Number(item.lng) || '') + '" data-cam-id="' + escapeHtml(item.camId || '') + '">'
               + '<i class="fa-solid ' + group.icon + ' suggest-icon"></i>'
               + '<span class="suggest-name">' + escapeHtml(item.name) + '</span>'
               + '<span class="suggest-sub">' + escapeHtml(item.sub || '') + '</span>'
-              + '</div>';
+              + '</div>' + navHtml + '</div>';
           }).join('');
           return '<div class="suggest-group"><div class="suggest-group-title"><i class="fa-solid ' + group.icon + '"></i><span>' + group.title + '</span></div>' + itemsHtml + '</div>';
         }).join('');

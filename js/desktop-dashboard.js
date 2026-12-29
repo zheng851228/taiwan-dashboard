@@ -333,6 +333,11 @@
       if (open) open.disabled = true;
       if (prev) prev.disabled = true;
       if (next) next.disabled = true;
+      var emptyNav = Dom.byId('desktop-cctv-google-nav');
+      if (emptyNav) {
+        emptyNav.href = '#';
+        emptyNav.classList.add('hidden');
+      }
       return;
     }
     var safeUrl = safeHttpUrl(camera.url || camera.imageUrl || camera.cam_url);
@@ -368,6 +373,14 @@
     if (open) open.disabled = false;
     if (prev) prev.disabled = cameras.length < 2;
     if (next) next.disabled = cameras.length < 2;
+    var googleNav = Dom.byId('desktop-cctv-google-nav');
+    if (googleNav) {
+      var href = window.RouteNavigationModel && window.RouteNavigationModel.destinationUrl
+        ? window.RouteNavigationModel.destinationUrl(camera.lat, camera.lng != null ? camera.lng : camera.lon)
+        : '#';
+      googleNav.href = href;
+      googleNav.classList.toggle('hidden', href === '#');
+    }
   }
 
   function updateDesktopView(data) {

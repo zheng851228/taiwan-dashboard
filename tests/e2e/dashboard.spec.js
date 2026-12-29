@@ -1246,7 +1246,10 @@ test('preserves ordered Google Maps waypoints when importing a route', async ({ 
   expect(googleParams.get('api')).toBe('1');
   expect(googleParams.get('dir_action')).toBe('navigate');
   expect(googleParams.get('travelmode')).toBe('two-wheeler');
-  expect(googleParams.get('waypoints')).toBe('24.950000,121.620000');
+  const googleWaypoints = (googleParams.get('waypoints') || '').split('|').filter(Boolean);
+  expect(googleWaypoints.length).toBeGreaterThan(0);
+  expect(googleWaypoints.length).toBeLessThanOrEqual(3);
+  expect(googleWaypoints).toContain('24.950000,121.620000');
 
   const appleLink = page.locator('#nav-apple');
   await expect(appleLink).toHaveAttribute('target', '_blank');

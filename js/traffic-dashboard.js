@@ -251,7 +251,11 @@
       var regionLabel = REGION_LABELS[region] || (located ? '位置約略' : '位置未提供');
       var road = incident.roadRef || incident.roadName || '';
       var title = incident.title || presentation.label;
-      return '<button type="button" class="traffic-event-card"'
+      var navHtml = located && window.RouteNavigationModel && window.RouteNavigationModel.destinationLinkHtml
+        ? window.RouteNavigationModel.destinationLinkHtml(incident.lat, incident.lng)
+        : '';
+      return '<div class="traffic-event-item">'
+        + '<button type="button" class="traffic-event-card"'
         + ' data-traffic-event="' + escapeHtml(eventIdentity(incident)) + '"'
         + ' data-has-location="' + String(located) + '"'
         + (located ? ' data-lat="' + Number(incident.lat) + '" data-lng="' + Number(incident.lng) + '"' : '')
@@ -263,7 +267,9 @@
         + '</span>'
         + '<strong>' + escapeHtml(title) + '</strong>'
         + '<span class="traffic-event-desc">' + escapeHtml(incident.description || (located ? '點一下在地圖查看位置' : '這則事件沒有座標，無法在地圖上定位')) + '</span>'
-        + '</button>';
+        + '</button>'
+        + navHtml
+        + '</div>';
     }).join('') + (list.length > EVENT_LIMIT
       ? '<p class="traffic-more">還有 ' + (list.length - EVENT_LIMIT) + ' 件，可先用上方地區或狀況篩選。</p>'
       : '');
@@ -289,6 +295,18 @@
   function renderMountainStripHtml(cards) {
     return (cards || []).map(function(card) {
       var countText = card.cameraCount == null ? '攝影機載入中' : (card.cameraCount + ' 支沿線畫面');
+      var route = window.MountainRoutes && window.MountainRoutes.routeById ? window.MountainRoutes.routeById(card.id) : null;
+      var navHtml = '';
+      if (route && window.RouteNavigationModel && window.RouteNavigationModel.plannedRouteLinkHtml) {
+        navHtml = window.RouteNavigationModel.plannedRouteLinkHtml({
+          locations: [route.start].concat(route.vias || [], [route.end]),
+          geometry: {
+            coordinates: (route.polyline || []).map(function(point) {
+              return [point[1], point[0]];
+            })
+          }
+        }, 'car', 'white');
+      }
       return '<div class="traffic-mountain-card">'
         + '<button type="button" class="traffic-mountain-main" data-mountain-quick="' + escapeHtml(card.id) + '">'
         + '<span class="traffic-mountain-region">' + escapeHtml(card.region) + '</span>'
@@ -296,6 +314,7 @@
         + '<span class="traffic-mountain-count">' + escapeHtml(countText) + '</span>'
         + '</button>'
         + '<button type="button" class="traffic-mountain-wall" data-mountain-wall="' + escapeHtml(card.id) + '">監視器牆</button>'
+        + navHtml
         + '</div>';
     }).join('');
   }

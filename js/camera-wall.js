@@ -437,6 +437,9 @@
       + '<div class="camera-wall-actions">'
       + '<button type="button" class="camera-wall-star' + (fav ? ' active' : '') + '" data-wall-star aria-pressed="' + String(fav) + '" aria-label="' + (fav ? '取消收藏 ' : '收藏 ') + escapeHtml(item.name) + '">' + starSvg(fav) + '</button>'
       + '<button type="button" class="camera-wall-map" data-wall-map aria-label="在地圖查看 ' + escapeHtml(item.name) + '">地圖</button>'
+      + (window.RouteNavigationModel && window.RouteNavigationModel.destinationLinkHtml
+        ? window.RouteNavigationModel.destinationLinkHtml(item.lat, item.lng)
+        : '')
       + remove
       + '</div>'
       + reorder
