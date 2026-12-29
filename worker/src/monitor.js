@@ -22,6 +22,27 @@ const PROVIDER_LABELS = {
   CCTV: '攝影機清單'
 };
 
+export const KEY_PROVIDERS = ['TDX', 'THB', 'CWA', 'CCTV'];
+
+/** Public /v2/health envelope status: key source failures are degraded, not ok. */
+export function healthEnvelopeStatus(record) {
+  if (!record) return 'partial';
+  const providers = record.providers || {};
+  const keyFailed = KEY_PROVIDERS.some((name) => providers[name] && providers[name].status === 'failed');
+  if (keyFailed || record.ok === false) return 'degraded';
+  return 'ok';
+}
+
+export function healthDegradedMessage(record) {
+  if (!record) return '尚無排程健康紀錄';
+  const failed = KEY_PROVIDERS.filter((name) => record.providers && record.providers[name] && record.providers[name].status === 'failed');
+  if (failed.length) {
+    return `部分資料源異常（${failed.join('、')}），整體狀態為降級；未將缺少資料視為正常。`;
+  }
+  if (record.ok === false) return '路況快照排程失敗，整體狀態為降級。';
+  return '';
+}
+
 export function componentLabel(component) {
   if (component === 'snapshot') return '路況快照排程';
   if (component.startsWith('valhalla:')) return `路線引擎 ${component.slice('valhalla:'.length)}`;
@@ -216,7 +237,8 @@ function signature(record) {
     failures: (record.failures || []).map((failure) => failure.scope).sort(),
     alerts: record.alerts || {},
     probes,
-    probesAt: record.probes && record.probes.at
+    probesAt: record.probes && record.probes.at,
+    tdxAttemptAt: record.tdxAttemptAt || null
   });
 }
 

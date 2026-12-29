@@ -4,11 +4,7 @@
   'use strict';
 
   var CACHE_MS = 10 * 60 * 1000;
-  var EVENT_LIMIT = 12;
-  var CORRIDORS = [
-    { id: 'west', locations: [[25.0478, 121.5170], [22.6273, 120.3014]] },
-    { id: 'east', locations: [[24.7570, 121.7530], [22.7972, 121.0713]] }
-  ];
+  var EVENT_LIMIT = 24;
   var REGION_COUNTIES = {
     north: ['台北市', '新北市', '基隆市', '桃園市', '新竹市', '新竹縣', '宜蘭縣'],
     central: ['苗栗縣', '台中市', '彰化縣', '南投縣', '雲林縣'],
@@ -48,6 +44,7 @@
     coverage: null,
     health: null,
     issues: [],
+    available: null,
     loading: false,
     error: '',
     loadedAt: 0,
@@ -211,6 +208,11 @@
       && coverage.requestedScopes.length
       && !ready.length;
 
+    if (input.available === false || tdxFailed && !highwayReady) {
+      return 'TDX 道路事件暫時無法取得'
+        + (thbOk ? '；公路局省道路況快照仍可用，但施工與封閉清單目前無法確認' : '')
+        + '。未將缺少資料視為沒有事件。';
+    }
     if (!coverage || !Array.isArray(coverage.requestedScopes)) {
       if (tdxFailed && thbOk) {
         return '高速公路與省道事件來源暫時無法取得。公路局省道路況快照仍可參考，但目前列不出施工或封閉清單；未將缺少資料視為沒有事件。';
@@ -237,6 +239,9 @@
   function renderEventListHtml(events) {
     var list = events || [];
     if (!list.length) {
+      if (state.available === false) {
+        return '<div class="traffic-empty">道路事件資料暫時無法取得。這不代表路上沒有施工或封閉。</div>';
+      }
       return '<div class="traffic-empty">目前沒有可列出的道路事件。這不代表路上沒有施工或封閉。</div>';
     }
     return list.slice(0, EVENT_LIMIT).map(function(incident) {
@@ -344,7 +349,8 @@
           coverage: state.coverage,
           health: state.health,
           issues: state.issues,
-          eventCount: state.events.length
+          eventCount: state.events.length,
+          available: state.available
         }));
     }
     if (!list) return;
@@ -385,6 +391,7 @@
     state.coverage = snapshot.coverage || null;
     state.health = snapshot.health || null;
     state.issues = snapshot.issues || [];
+    state.available = snapshot.available;
     state.error = snapshot.error || '';
     state.loadedAt = Date.now();
     state.loading = false;
@@ -402,17 +409,34 @@
     });
   }
 
-  function loadCorridorConditions(corridor) {
-    if (!window.AppServices) return Promise.resolve(null);
-    return window.AppServices.createRoute(corridor.locations, { type: 'car' }, { strategy: 'balanced' }, { silent: true })
-      .then(function(payload) {
-        var routeId = payload && payload.data && payload.data.routeId;
-        if (!routeId) return null;
-        return window.AppServices.loadRouteConditions(routeId, false, { silent: true });
-      })
-      .catch(function() {
-        return null;
-      });
+  function eventsFromNationwidePayload(payload) {
+    var data = payload && payload.data ? payload.data : (payload || {});
+    var events = Array.isArray(data.events) ? data.events : [];
+    var available = data.available;
+    if (available !== true && available !== false) {
+      available = Boolean(payload) && payload.status !== 'partial' && payload.status !== 'error';
+    }
+    return {
+      events: events,
+      coverage: data.incidentCoverage || data.coverage || null,
+      providers: data.providers || null,
+      issues: Array.isArray(data.issues) ? data.issues.slice() : [],
+      available: available,
+      message: (payload && payload.message) || data.message || ''
+    };
+  }
+
+  function refreshUsesRoutePlanning() {
+    return false;
+  }
+
+  function loadNationwideEvents() {
+    if (!window.AppServices || typeof window.AppServices.loadNationwideEvents !== 'function') {
+      return Promise.resolve(null);
+    }
+    return window.AppServices.loadNationwideEvents().catch(function() {
+      return null;
+    });
   }
 
   function refreshEvents(force) {
@@ -424,43 +448,42 @@
     state.loading = true;
     renderEvents();
 
-    var existing = window.AppState && window.AppState.routeConditions ? window.AppState.routeConditions : null;
     Promise.all([
       loadHealth(),
-      existing ? Promise.resolve({ data: existing }) : Promise.resolve(null),
-      loadCorridorConditions(CORRIDORS[0]),
-      loadCorridorConditions(CORRIDORS[1])
+      loadNationwideEvents()
     ]).then(function(results) {
       var health = results[0];
-      var payloads = results.slice(1).filter(Boolean);
-      var eventLists = [];
-      var coverage = existing && existing.incidentCoverage ? existing.incidentCoverage : null;
-      var issues = existing && Array.isArray(existing.issues) ? existing.issues.slice() : [];
-      payloads.forEach(function(payload) {
-        var data = payload && payload.data ? payload.data : payload;
-        if (!data) return;
-        eventLists.push(collectEvents(data));
-        if (data.incidentCoverage) coverage = data.incidentCoverage;
-        if (Array.isArray(data.issues)) issues = issues.concat(data.issues);
-      });
+      var payload = results[1];
+      var parsed = eventsFromNationwidePayload(payload);
       var snapshot = {
-        events: mergeEvents(eventLists),
-        coverage: coverage,
-        health: health,
-        issues: issues,
-        error: ''
+        events: parsed.available === false ? [] : parsed.events,
+        coverage: parsed.coverage,
+        health: health || (parsed.providers ? { providers: parsed.providers } : null),
+        issues: parsed.issues,
+        available: parsed.available,
+        error: parsed.available === false
+          ? (parsed.message || coverageNote({
+            coverage: parsed.coverage,
+            health: health || { providers: parsed.providers || {} },
+            issues: parsed.issues,
+            eventCount: 0,
+            available: false
+          }))
+          : ''
       };
-      if (!payloads.length && !existing) {
-        snapshot.error = coverageNote({ coverage: coverage, health: health, issues: issues, eventCount: 0 });
+      if (!payload) {
+        snapshot.available = false;
+        snapshot.error = '道路事件暫時無法更新。未將缺少資料視為沒有事件。';
       }
       state.cache = snapshot;
       applySnapshot(snapshot);
     }).catch(function() {
       applySnapshot({
-        events: existing ? collectEvents(existing) : [],
-        coverage: existing && existing.incidentCoverage,
+        events: [],
+        coverage: null,
         health: state.health,
-        issues: existing && existing.issues,
+        issues: [],
+        available: false,
         error: '道路事件暫時無法更新。未將缺少資料視為沒有事件。'
       });
     });
@@ -523,12 +546,7 @@
         if (request && request.page === 'list') refreshEvents(false);
       });
       Bus.on('cams:updated', renderMountain);
-      Bus.on('conditions:updated', function(data) {
-        if (!data) return;
-        var merged = mergeEvents([state.events, collectEvents(data)]);
-        state.events = merged;
-        if (data.incidentCoverage) state.coverage = data.incidentCoverage;
-        if (Array.isArray(data.issues)) state.issues = data.issues.slice();
+      Bus.on('conditions:updated', function() {
         renderEvents();
       });
     }
@@ -544,6 +562,8 @@
     mergeEvents: mergeEvents,
     filterEvents: filterEvents,
     coverageNote: coverageNote,
+    eventsFromNationwidePayload: eventsFromNationwidePayload,
+    refreshUsesRoutePlanning: refreshUsesRoutePlanning,
     eventHasCoordinates: eventHasCoordinates,
     eventRegion: eventRegion,
     renderEventListHtml: renderEventListHtml,

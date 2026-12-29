@@ -357,7 +357,7 @@ describe('GET /v2/health', () => {
       new Request('https://worker.test/v2/health'),
       env
     )).json();
-    expect(body.status).toBe('ok');
+    expect(body.status).toBe('degraded');
     expect(body.data.ok).toBe(false);
     expect(body.data.reason).toBe('empty-snapshot');
     expect(body.data.lastFailureAt).toBe('2026-10-03T00:02:00.000Z');

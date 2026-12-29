@@ -510,13 +510,15 @@ export async function loadLiveProviderData(sections, env, options = {}) {
   };
 }
 
-export async function buildLiveProviderSnapshot(env, now = new Date()) {
+export async function buildLiveProviderSnapshot(env, now = new Date(), options = {}) {
   const issues = [];
+  const skipTdx = Boolean(options.skipTdx);
+  const skipCameras = Boolean(options.skipCameras);
   const [tdxResult, thbResult, weatherResult, cameraResult] = await Promise.allSettled([
-    loadTdxData(env),
+    skipTdx ? Promise.reject(new Error('TDX skipped while credentials are failing')) : loadTdxData(env),
     loadThbPublishedData([], env),
     loadCwaSnapshotSamples(env, now),
-    loadCameras(env)
+    skipCameras ? Promise.resolve([]) : loadCameras(env)
   ]);
   const tdx = settledValue(
     tdxResult,
@@ -548,10 +550,14 @@ export async function buildLiveProviderSnapshot(env, now = new Date()) {
     issues
   };
   const providers = {
-    TDX: providerBuildStatus(tdxResult, tdx.issues),
+    TDX: skipTdx
+      ? { status: 'failed', fetchedAt: null }
+      : providerBuildStatus(tdxResult, tdx.issues),
     THB: providerBuildStatus(thbResult),
     CWA: providerBuildStatus(weatherResult),
-    CCTV: providerBuildStatus(cameraResult)
+    CCTV: skipCameras
+      ? (options.cameraProviderStatus || { status: 'ok', fetchedAt: now.toISOString() })
+      : providerBuildStatus(cameraResult)
   };
   const document = buildProviderSnapshotDocument({
     ...providerData,
@@ -566,7 +572,7 @@ export async function buildLiveProviderSnapshot(env, now = new Date()) {
     incidentCoverage: providerData.incidentCoverage,
     cameraSnapshotRequired: true
   });
-  const cameraDocument = buildProviderSnapshotDocument({
+  const cameraDocument = skipCameras ? null : buildProviderSnapshotDocument({
     detectors: [],
     publishedTraffic: [],
     incidents: [],
@@ -589,9 +595,11 @@ export async function buildLiveProviderSnapshot(env, now = new Date()) {
     key: providerSnapshotSlotKey(now),
     value: packProviderSnapshot(document),
     cameraKey: providerCameraSnapshotSlotKey(now),
-    cameraValue: packProviderSnapshot(cameraDocument),
+    cameraValue: cameraDocument ? packProviderSnapshot(cameraDocument) : null,
     document,
     cameraDocument,
+    skipCameras,
+    skipTdx,
     providerData,
     providers,
     counts: {
@@ -649,8 +657,8 @@ const CAMS_MAX_SKIP_MS = 6 * 60 * 60 * 1000;
  *   cells），縣市氣象併入 header.countyWeather；5 分鐘 slot；TTL 2h。
  * - cams：全量攝影機清單（2MB，格子索引）；6 小時 slot；TTL 18h。
  */
-export async function buildSnapshotKvEntries(env, now = new Date()) {
-  const live = await buildLiveProviderSnapshot(env, now);
+export async function buildSnapshotKvEntries(env, now = new Date(), options = {}) {
+  const live = await buildLiveProviderSnapshot(env, now, options);
   let countyWeather = {};
   try {
     const loaded = await loadCountyWeather(env);
@@ -662,13 +670,15 @@ export async function buildSnapshotKvEntries(env, now = new Date()) {
   const snapshotDocument = { ...live.document, countyWeather };
   // 寫入強制誠實：缺 fetched_at / source / stale_after 直接丟錯，不進 KV。
   assertSnapshotHonestForWrite(snapshotDocument);
-  assertSnapshotHonestForWrite(live.cameraDocument);
   const snapshotValue = packProviderSnapshot(snapshotDocument);
-  const cameraValue = packProviderSnapshot(live.cameraDocument);
-  const [snapshotSha, cameraSha] = await Promise.all([
-    snapshotContentSha256(snapshotDocument),
-    snapshotContentSha256(live.cameraDocument)
-  ]);
+  const snapshotSha = await snapshotContentSha256(snapshotDocument);
+  let cameraValue = null;
+  let cameraSha = null;
+  if (live.cameraDocument) {
+    assertSnapshotHonestForWrite(live.cameraDocument);
+    cameraValue = packProviderSnapshot(live.cameraDocument);
+    cameraSha = await snapshotContentSha256(live.cameraDocument);
+  }
   // 空快照判定（供 scheduled 拒絕覆蓋舊快照）：provider 計數全零
   // 且縣市氣象為空 → snapshot entry 為空；攝影機數為零 → cams entry 為空。
   const snapshotCounts = {
@@ -681,9 +691,9 @@ export async function buildSnapshotKvEntries(env, now = new Date()) {
   const snapshotEmpty = Object.values(snapshotCounts).every((count) => count === 0);
   const cameraCounts = {
     cameras: live.counts.cameras,
-    cells: Object.keys(live.cameraDocument.cells || {}).length
+    cells: live.cameraDocument ? Object.keys(live.cameraDocument.cells || {}).length : 0
   };
-  return [
+  const entries = [
     {
       key: live.key,
       kind: 'snapshot',
@@ -694,9 +704,14 @@ export async function buildSnapshotKvEntries(env, now = new Date()) {
       maxSkipAgeMs: SNAPSHOT_MAX_SKIP_MS,
       empty: snapshotEmpty,
       counts: snapshotCounts,
-      providers: live.providers
-    },
-    {
+      providers: live.providers,
+      incidents: live.providerData.incidents || [],
+      incidentCoverage: live.providerData.incidentCoverage || null,
+      issues: live.providerData.issues || []
+    }
+  ];
+  if (live.cameraDocument) {
+    entries.push({
       key: live.cameraKey,
       kind: 'cameras',
       value: cameraValue,
@@ -707,8 +722,17 @@ export async function buildSnapshotKvEntries(env, now = new Date()) {
       empty: live.counts.cameras === 0,
       counts: cameraCounts,
       providers: { CCTV: live.providers.CCTV }
-    }
-  ];
+    });
+  } else {
+    entries.cameraReused = true;
+  }
+  entries.providers = live.providers;
+  entries.incidents = live.providerData.incidents || [];
+  entries.incidentCoverage = live.providerData.incidentCoverage || null;
+  entries.issues = live.providerData.issues || [];
+  entries.skipTdx = Boolean(live.skipTdx);
+  entries.skipCameras = Boolean(live.skipCameras);
+  return entries;
 }
 
 // ---- /v2/cams?bbox= ----
