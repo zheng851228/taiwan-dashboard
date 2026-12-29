@@ -21,12 +21,12 @@
     "worker:snapshot:upload:staging": "wrangler kv bulk put /tmp/taiwan-dashboard-provider-snapshot.json --config worker/wrangler.jsonc --env staging --binding ROUTE_CACHE --remote"
   },
   "devDependencies": {
-    "@playwright/test": "^1.66.0",
+    "@playwright/test": "^1.66.1",
     "@tailwindcss/cli": "4.3.5",
     "maplibre-gl": "6.23.1",
     "tailwindcss": "4.3.5",
     "vitest": "^5.1.2",
-    "wrangler": "4.173.1"
+    "wrangler": "4.177.0"
   },
   "overrides": {
     "sharp": "^0.35.0"
