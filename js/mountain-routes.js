@@ -238,6 +238,16 @@
       + '<div><strong>' + selected.name + '</strong><span>' + selected.roadCode + ' · ' + selected.summary + '</span></div>'
       + '<button type="button" id="mountain-route-plan" class="mountain-route-plan">載入路線規劃</button>'
       + '<button type="button" class="mountain-route-plan" data-mountain-wall="' + selected.id + '">監視器牆</button>'
+      + (window.RouteNavigationModel && window.RouteNavigationModel.plannedRouteLinkHtml
+        ? window.RouteNavigationModel.plannedRouteLinkHtml({
+          locations: [selected.start].concat(selected.vias || [], [selected.end]),
+          geometry: {
+            coordinates: (selected.polyline || []).map(function(point) {
+              return [point[1], point[0]];
+            })
+          }
+        }, 'car', 'white')
+        : '')
       + '</div>'
       + '<p class="mountain-route-detail-meta">沿線對到 ' + matchedCams.length + ' 支攝影機'
       + (selected.distanceKm ? ' · 圖資約 ' + selected.distanceKm + ' 公里' : '') + '</p>'

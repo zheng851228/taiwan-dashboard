@@ -381,7 +381,7 @@
     <div id="desktop-condition-info-popover" class="desktop-condition-info-popover hidden" role="dialog" aria-label="資料說明與外部導航">
       <div>綠／黃／紅／灰代表交通資料；施工、事故、管制與天候只在官方提供定位時標示於地圖。灰色資料不足，不代表順暢；CCTV 僅供現場畫面佐證。</div>
       <div class="desktop-condition-nav" aria-label="外部導航">
-        <button id="desktop-nav-google" type="button"><i class="fa-brands fa-google"></i> Google Maps</button>
+        <button id="desktop-nav-google" type="button"><i class="fa-brands fa-google"></i> Google 導航</button>
         <button id="desktop-nav-apple" type="button"><i class="fa-brands fa-apple"></i> Apple Maps</button>
       </div>
     </div>
@@ -422,7 +422,7 @@
       </div>
       <div id="condition-alerts" class="condition-alerts"></div>
       <div class="condition-nav-actions">
-        <a id="nav-google" class="condition-nav-btn google is-disabled" href="#" target="_blank" rel="noopener noreferrer" aria-disabled="true"><i class="fa-brands fa-google"></i> Google Maps 導航</a>
+        <a id="nav-google" class="condition-nav-btn google is-disabled" href="#" target="_blank" rel="noopener noreferrer" aria-disabled="true"><i class="fa-brands fa-google"></i> Google 導航</a>
         <a id="nav-apple" class="condition-nav-btn apple is-disabled" href="#" target="_blank" rel="noopener noreferrer" aria-disabled="true"><i class="fa-brands fa-apple"></i> Apple Maps 導航</a>
       </div>
       <div id="apple-leg-links" class="apple-leg-links hidden"></div>
@@ -493,7 +493,7 @@
   <aside id="desktop-cctv-card" class="desktop-only-panel" aria-live="polite">
     <div class="desktop-cctv-heading"><span>沿途 CCTV 影像</span><span id="desktop-cctv-status">等待路線</span></div>
     <div id="desktop-cctv-media" class="desktop-cctv-media"><i class="fa-solid fa-camera"></i><span>建立路線後顯示沿線影像</span></div>
-    <div class="desktop-cctv-meta"><span id="desktop-cctv-name">--</span><div class="desktop-cctv-actions"><button id="desktop-cctv-star" type="button" class="camera-star-btn" data-camera-star="" aria-label="收藏目前 CCTV" aria-pressed="false">☆</button><button id="desktop-cctv-prev" type="button" aria-label="上一支 CCTV">‹</button><button id="desktop-cctv-next" type="button" aria-label="下一支 CCTV">›</button><button id="desktop-route-camera-wall" type="button">監視器牆</button><button id="desktop-cctv-open" type="button" disabled>查看全部</button></div></div>
+    <div class="desktop-cctv-meta"><span id="desktop-cctv-name">--</span><div class="desktop-cctv-actions"><button id="desktop-cctv-star" type="button" class="camera-star-btn" data-camera-star="" aria-label="收藏目前 CCTV" aria-pressed="false">☆</button><button id="desktop-cctv-prev" type="button" aria-label="上一支 CCTV">‹</button><button id="desktop-cctv-next" type="button" aria-label="下一支 CCTV">›</button><button id="desktop-route-camera-wall" type="button">監視器牆</button><button id="desktop-cctv-open" type="button" disabled>查看全部</button><a id="desktop-cctv-google-nav" class="google-nav-btn hidden" href="#" target="_blank" rel="noopener noreferrer">Google 導航</a></div></div>
   </aside>
 
 
@@ -917,12 +917,13 @@
     <button id="info-play" class="w-full bg-orange-500 hover:bg-orange-600 text-white font-bold py-2.5 rounded-2xl text-sm transition-all active:scale-95 shadow-lg shadow-orange-500/20">
       &#9654; 開啟影像
     </button>
+    <a id="info-google-nav" class="google-nav-btn hidden" href="#" target="_blank" rel="noopener noreferrer">Google 導航</a>
   </div>
 
 </div>
 
-<script src="js/dist/app.js?v=212cbe2"></script>
-<script src="js/dist/app2.js?v=212cbe2"></script>
+<script src="js/dist/app.js?v=22cfce1"></script>
+<script src="js/dist/app2.js?v=22cfce1"></script>
 
 </body>
 </html>
