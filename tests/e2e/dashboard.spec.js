@@ -1052,6 +1052,45 @@ test('retries one transient geocode and route network failure', async ({ page },
   await expect.poll(() => page.evaluate(() => window.__networkRetryCounts)).toEqual({ geocode: 3, route: 2 });
 });
 
+test('labels a house-number road fallback as an approximate location', async ({ page }) => {
+  await page.goto(WORKER);
+  await page.evaluate(() => {
+    const originalFetch = window.fetch.bind(window);
+    window.fetch = (input, options) => {
+      const url = new URL(String(input), window.location.href);
+      if (url.pathname === '/v2/geocode') {
+        const query = url.searchParams.get('q') || '';
+        if (query.includes('文化路一段188號')) {
+          return Promise.resolve(new Response(JSON.stringify({
+            status: 'ok',
+            updatedAt: new Date().toISOString(),
+            data: [{
+              name: '文化路一段',
+              displayName: '文化路一段, 板橋區, 新北市, 臺灣',
+              sub: '概略位置 · 板橋區、新北市',
+              lat: 25.013,
+              lng: 121.463,
+              type: 'primary',
+              approximate: true,
+              precision: 'road'
+            }]
+          }), { status: 200, headers: { 'content-type': 'application/json' } }));
+        }
+      }
+      return originalFetch(input, options);
+    };
+  });
+  await openRoutePlanner(page);
+  await page.locator('#js-route-start').fill('新北市板橋區文化路一段188號');
+  await page.locator('#js-route-end').fill('台北車站');
+  const endSuggest = page.locator('#suggest-end .suggest-item').filter({ hasText: '台北車站' });
+  if (await endSuggest.count()) await endSuggest.first().click();
+  await page.locator('#js-route-btn').click();
+  await expect(page.locator('#js-route-geocode-note')).toBeVisible();
+  await expect(page.locator('#js-route-geocode-note')).toContainText('概略位置');
+  await expect(page.locator('#js-route-geocode-note')).toContainText('文化路一段');
+});
+
 test('replaces a repeated route network failure with a Chinese recovery message', async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== 'desktop-chromium', 'Desktop network failure UX verification only.');
   await page.goto(WORKER);

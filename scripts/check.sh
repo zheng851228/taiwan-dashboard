@@ -40,6 +40,7 @@ node --check worker/src/rules.js
 node --check worker/src/road-events.js
 node --check worker/src/conditions.js
 node --check worker/src/provider-snapshot.js
+node --check worker/src/taiwan-address.js
 node --check worker/src/providers.js
 node --check worker/src/index.js
 node --check scripts/taiwan-route-cases.mjs

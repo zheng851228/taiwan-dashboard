@@ -1287,6 +1287,7 @@
       RouteMod.setAnalyzeBusy(true);
       var status = Dom.byId('js-route-status');
       if (status) status.textContent = '\u89e3\u6790\u5730\u9ede\u2026';
+      RouteMod.showApproximateGeocodeNote([]);
       var uiWaypoints = window.WaypointsMod ? WaypointsMod.getWaypoints() : (AppState.pendingWaypoints || []);
       var addressPlan = window.RouteSearchModel.buildAddressPlan({
         startValue: startVal,
@@ -1308,6 +1309,7 @@
           if (failedIndex !== -1) {
             throw new Error(window.RouteSearchModel.unresolvedPointMessage(failedIndex, results.length));
           }
+          RouteMod.showApproximateGeocodeNote(displayAddrs);
           Toast.show('\u9a57\u8b49\u724c\u7167\u9650\u5236\u8207\u9053\u8def\u5b89\u5168\u2026');
           if (status) status.textContent = '\u9a57\u8b49\u724c\u7167\u9650\u5236\u2026';
           var finalPoints = results;
@@ -1355,6 +1357,25 @@
           if (status) status.textContent = '\u26d4 ' + message;
           MapMod.drawStartEnd(AppState.routeAllPoints);
         });
+    },
+    showApproximateGeocodeNote: function(displayAddrs) {
+      var note = Dom.byId('js-route-geocode-note');
+      if (!note) return;
+      var labels = [];
+      (displayAddrs || []).forEach(function(addr, index, list) {
+        var meta = window.getGeocodeMeta ? window.getGeocodeMeta(addr) : null;
+        if (!meta || !meta.approximate) return;
+        var role = index === 0 ? '起點' : (index === list.length - 1 ? '終點' : '停靠點');
+        labels.push(role + '為概略位置（' + (meta.name || addr) + '）');
+      });
+      if (!labels.length) {
+        note.textContent = '';
+        note.classList.add('hidden');
+        return;
+      }
+      note.textContent = labels.join('；') + '。找不到門牌，已改用道路位置。';
+      note.classList.remove('hidden');
+      Toast.show(note.textContent, 5000);
     },
     _filterCameras: function(coords) {
       var adaptiveStep = Math.max(Config.SIMPLIFY_STEP, Math.ceil(coords.length / 600));
