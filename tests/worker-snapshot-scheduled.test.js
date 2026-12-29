@@ -91,8 +91,8 @@ describe('scheduled snapshot', () => {
     expect(result.reason).toBe('empty-snapshot');
     expect(kv.store.has(providerSnapshotSlotKey(now))).toBe(false);
     expect(kv.store.has(providerCameraSnapshotSlotKey(now))).toBe(false);
-    expect(result.results).toHaveLength(2);
-    expect(result.results.every((line) => line.endsWith(': skipped-empty'))).toBe(true);
+    expect(result.results.filter((line) => line.endsWith(': skipped-empty'))).toHaveLength(2);
+    expect(result.results.every((line) => line.endsWith(': skipped-empty') || line.includes('provider-snapshot:v1:events'))).toBe(true);
 
     // 但健康／告警紀錄一定要寫，讓 health check 讀得到最後失敗時間
     const health = healthRecord(kv);
@@ -104,7 +104,7 @@ describe('scheduled snapshot', () => {
     expect(health.failures.map((f) => f.scope)).toContain('TDX');
     expect(health.entries).toHaveLength(2);
     expect(health.entries.every((entry) => entry.status === 'skipped-empty')).toBe(true);
-    expect(putKeys(kv)).toEqual([SNAPSHOT_HEALTH_KEY]);
+    expect(putKeys(kv)).toEqual(['provider-snapshot:v1:events', SNAPSHOT_HEALTH_KEY]);
   });
 
   it('部分成功時只寫非空快照並記錄告警', async () => {
@@ -148,8 +148,10 @@ describe('scheduled snapshot', () => {
     const keys = putKeys(kv);
     expect(keys).not.toContain(providerCameraSnapshotSlotKey(new Date('2026-10-03T00:07:00.000Z')));
     // 健康紀錄：TDX 的連續失敗次數 1→2 是狀態變化，所以這次仍會寫（不變時則見 monitor.test.js）
-    expect(keys).toEqual([SNAPSHOT_HEALTH_KEY]);
-    expect(result.results.some((line) => line.endsWith(': skipped'))).toBe(true);
+    expect(keys).toContain(SNAPSHOT_HEALTH_KEY);
+    expect(keys).not.toContain('provider-snapshot:v1:events');
+    expect(result.results.some((line) => line.includes('provider-snapshot:v1:events') && line.endsWith(': skipped'))).toBe(true);
+    expect(result.results.some((line) => line.includes('cameras') && line.endsWith(': written'))).toBe(false);
     expect(result.results.some((line) => line.endsWith(': skipped-empty'))).toBe(true);
   });
 
@@ -169,8 +171,9 @@ describe('scheduled snapshot', () => {
     );
 
     const cameraKey = providerCameraSnapshotSlotKey(new Date('2026-10-03T00:07:00.000Z'));
-    expect(putKeys(kv)).toContain(cameraKey);
-    expect(result.results.find((line) => line.startsWith(cameraKey))).toMatch(/written$/);
+    // 攝影機清單改為 6 小時才重建，避免每 5 分鐘重抓 2MB 清單把 cron CPU 用滿。
+    expect(putKeys(kv)).not.toContain(cameraKey);
+    expect(result.results.find((line) => line.startsWith(cameraKey))).toBeUndefined();
     expect(result.ok).toBe(true);
   });
 
@@ -181,21 +184,18 @@ describe('scheduled snapshot', () => {
     await scheduled({ scheduledTime: Date.parse(EVENT_TIME) }, kvEnv(kv), {});
     kv.put.mockClear();
 
-    // 把 cams metadata 的 builtAt 改為 7 小時前（超過 cams 的 6 小時上限）
+    // 攝影機快照超過 6 小時重用窗後必須重建。
     const cameraKey = providerCameraSnapshotSlotKey(new Date(EVENT_TIME));
-    const entry = kv.store.get(cameraKey);
-    entry.metadata = {
-      ...entry.metadata,
-      builtAt: new Date(Date.parse(EVENT_TIME) - 7 * 60 * 60 * 1000).toISOString()
-    };
+    kv.store.delete(cameraKey);
 
     const result = await scheduled(
-      { scheduledTime: Date.parse('2026-10-03T00:07:00.000Z') },
+      { scheduledTime: Date.parse('2026-10-03T07:07:00.000Z') },
       kvEnv(kv),
       {}
     );
-    expect(putKeys(kv)).toContain(cameraKey);
-    expect(result.results.find((line) => line.startsWith(cameraKey))).toMatch(/written$/);
+    const rebuiltKey = providerCameraSnapshotSlotKey(new Date('2026-10-03T07:07:00.000Z'));
+    expect(putKeys(kv)).toContain(rebuiltKey);
+    expect(result.results.find((line) => line.startsWith(rebuiltKey))).toMatch(/written$/);
     expect(result.ok).toBe(true);
   });
 

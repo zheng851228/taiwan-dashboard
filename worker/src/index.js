@@ -37,12 +37,27 @@ import {
 import {
   collectObservations,
   computeAlerts,
+  healthDegradedMessage,
+  healthEnvelopeStatus,
   notify,
   probeDue,
   pruneRetiredHealth,
   runProbes,
   shouldWriteHealth
 } from './monitor.js';
+import {
+  reusedCameraProviderStatus,
+  shouldReuseCameraSnapshot,
+  shouldSkipTdxFetch
+} from './cron-budget.js';
+import {
+  NATIONWIDE_EVENTS_KEY,
+  NATIONWIDE_EVENTS_TTL_SECONDS,
+  buildNationwideEventsRecord,
+  fixtureNationwideEvents,
+  readNationwideEventsRecord,
+  shouldWriteNationwideEvents
+} from './nationwide-events.js';
 
 const ROUTE_TTL_SECONDS = 6 * 60 * 60;
 const MAX_JSON_BODY_BYTES = 32 * 1024;
@@ -117,12 +132,23 @@ export async function scheduled(event, env, ctx) {
     return { ok: true, skipped: true, reason: 'not-snapshot-mode' };
   }
   const now = new Date(event && event.scheduledTime ? event.scheduledTime : Date.now());
+  const rawPrevious = await readSnapshotHealth(binding);
+  const previous = pruneRetiredHealth(rawPrevious, env);
+  const cameraSnapshot = await loadLatestCameraSnapshot(env, { now, maxAgeMs: 6 * 60 * 60 * 1000 });
+  const skipCameras = shouldReuseCameraSnapshot(cameraSnapshot, now);
+  const skipTdx = shouldSkipTdxFetch(previous, now);
   let entries = [];
   let providers = {};
   let buildError = null;
   try {
-    entries = await buildSnapshotKvEntries(env, now);
-    providers = entries[0]?.providers || {};
+    entries = await buildSnapshotKvEntries(env, now, {
+      skipCameras,
+      skipTdx,
+      cameraProviderStatus: skipCameras
+        ? reusedCameraProviderStatus(cameraSnapshot, previous && previous.providers)
+        : null
+    });
+    providers = entries.providers || entries[0]?.providers || {};
   } catch (error) {
     buildError = error;
   }
@@ -151,6 +177,7 @@ export async function scheduled(event, env, ctx) {
       if (putResult.status === 'written') wroteAny = true;
       if (putResult.status === 'skipped') skippedUnchanged = true;
     }
+    if (entries.cameraReused) skippedUnchanged = true;
     for (const [name, status] of Object.entries(providers)) {
       if (status && status.status === 'failed') {
         failures.push({ scope: name, message: `${name} provider fetch failed` });
@@ -161,13 +188,35 @@ export async function scheduled(event, env, ctx) {
   const reason = buildError
     ? 'build-error'
     : (ok ? null : 'empty-snapshot');
+  if (!buildError) {
+    try {
+      const eventsRecord = buildNationwideEventsRecord({
+        now,
+        incidents: entries.incidents || [],
+        incidentCoverage: entries.incidentCoverage || null,
+        providers,
+        issues: entries.issues || []
+      });
+      const previousEvents = await readNationwideEventsRecord(binding);
+      if (shouldWriteNationwideEvents(previousEvents, eventsRecord, now)) {
+        await binding.put(
+          NATIONWIDE_EVENTS_KEY,
+          JSON.stringify(eventsRecord),
+          { expirationTtl: NATIONWIDE_EVENTS_TTL_SECONDS }
+        );
+        results.push(`${NATIONWIDE_EVENTS_KEY}: written`);
+      } else {
+        results.push(`${NATIONWIDE_EVENTS_KEY}: skipped`);
+      }
+    } catch (error) {
+      console.error('scheduled snapshot: 全國道路事件寫入失敗', error.message);
+    }
+  }
   const summary = {
     at: now.toISOString(),
     results: results.map((r) => `${r}`)
   };
   // 健康／告警紀錄：狀態有變或每 30 分鐘寫一次（見下方 shouldWriteHealth），讓 health check 讀得到最後失敗時間。
-  const rawPrevious = await readSnapshotHealth(binding);
-  const previous = pruneRetiredHealth(rawPrevious, env);
   const healthRecord = buildSnapshotHealthRecord({
     now,
     ok,
@@ -183,6 +232,9 @@ export async function scheduled(event, env, ctx) {
     failures,
     previous
   });
+  healthRecord.tdxAttemptAt = skipTdx
+    ? ((previous && previous.tdxAttemptAt) || (previous && previous.lastFailureAt) || now.toISOString())
+    : now.toISOString();
   // Hourly probes of the routing / geocoding services, alerting (Telegram), and a health
   // write only when something changed or as a 30-minute heartbeat (saves ~250 KV writes/day).
   const probesFresh = probeDue(previous, now);
@@ -352,11 +404,36 @@ async function handleHealth(env) {
       lastSuccessAt: null
     })
   };
+  const status = healthEnvelopeStatus(record);
   return jsonResponse(envelope(
-    record ? 'ok' : 'partial',
+    status,
     data,
-    record ? '' : '尚無排程健康紀錄'
+    healthDegradedMessage(record)
   ));
+}
+
+async function handleNationwideEvents(env) {
+  if (isFixtureMode(env)) {
+    const record = fixtureNationwideEvents();
+    return jsonResponse(envelope('ok', { ...record, dataMode: 'fixture' }, record.message, {
+      fetchedAt: record.fetched_at
+    }));
+  }
+  const binding = env.PROVIDER_SNAPSHOTS || env.ROUTE_CACHE;
+  const record = await readNationwideEventsRecord(binding);
+  if (!record) {
+    return jsonResponse(envelope('partial', {
+      available: false,
+      events: [],
+      incidentCoverage: null,
+      providers: {},
+      issues: ['nationwide events snapshot missing']
+    }, '道路事件快照暫時無法取得。未將缺少資料視為沒有事件。'));
+  }
+  const status = record.available ? 'ok' : 'partial';
+  return jsonResponse(envelope(status, record, record.message || '', {
+    fetchedAt: record.fetched_at
+  }));
 }
 
 /**
@@ -417,6 +494,10 @@ async function routeRequest(request, env) {
 
   if (path === '/v2/health' && request.method === 'GET') {
     return handleHealth(env);
+  }
+
+  if (path === '/v2/events' && request.method === 'GET') {
+    return handleNationwideEvents(env);
   }
 
   if (path === '/v2/weather' && request.method === 'GET') {
@@ -850,6 +931,9 @@ function rateLimitDescriptor(path, method, url) {
   }
   if (method === 'GET' && path === '/v2/health') {
     return { binding: 'LOOKUP_RATE_LIMITER', group: 'health', limit: 60 };
+  }
+  if (method === 'GET' && path === '/v2/events') {
+    return { binding: 'LOOKUP_RATE_LIMITER', group: 'events', limit: 60 };
   }
   if (method === 'GET' && /^\/v2\/routes\/[^/]+\/conditions$/.test(path) && url.searchParams.get('refresh') !== '1') {
     return { binding: 'LOOKUP_RATE_LIMITER', group: 'conditions', limit: 60 };

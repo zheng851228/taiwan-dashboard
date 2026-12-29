@@ -149,6 +149,10 @@
       return requestJson(Config.WORKER_BASE + '/v2/health', null, 'health');
     },
 
+    loadNationwideEvents: function() {
+      return requestJson(Config.WORKER_BASE + '/v2/events', null, 'events');
+    },
+
     loadWeather: function() {
       setDataStatus('weather', 'loading');
       return requestJson(Config.WORKER_BASE + '/v2/weather', null, 'weather')
