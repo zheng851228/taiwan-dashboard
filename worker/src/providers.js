@@ -80,6 +80,16 @@ const TRACE_CHUNK_DISTANCE_KM = 150;
 const TRACE_TERMINAL_STUB_KM = 0.01;
 const TDX_ROAD_EVENT_PAGE_SIZE = 1000;
 const JSON_RESPONSE_CACHE_MAX = 256;
+const ENDED_REQUEST_PROMISE_ERROR = 'This promise was created by a request that has since ended, so it can never settle.';
+const DIFFERENT_REQUEST_IO_ERROR = 'Cannot perform I/O on behalf of a different request';
+
+// Workers isolate reuse can leave a module-level in-flight promise after the request that
+// created it has ended.  A later request that awaits that promise gets one of the two
+// runtime errors above; retrying with a fresh fetch is safe, ordinary upstream failures are not.
+function isEndedRequestPromiseError(error) {
+  const message = error && typeof error.message === 'string' ? error.message : String(error || '');
+  return message.includes(ENDED_REQUEST_PROMISE_ERROR) || message.includes(DIFFERENT_REQUEST_IO_ERROR);
+}
 
 export async function getValhallaRoute(locations, costing, env, avoidLocations = []) {
   const payload = {
@@ -1138,7 +1148,7 @@ async function loadThbPublishedData(routeSections, env) {
   };
 }
 
-async function loadThbStaticData(env) {
+async function loadThbStaticData(env, canRetry = true) {
   const urls = {
     sections: env.THB_SECTION_ENDPOINT || DEFAULT_THB_SECTION_URL,
     sectionShapes: env.THB_SECTION_SHAPE_ENDPOINT || DEFAULT_THB_SECTION_SHAPE_URL,
@@ -1148,7 +1158,18 @@ async function loadThbStaticData(env) {
   if (thbStaticCache && thbStaticCache.key === cacheKey && thbStaticCache.expiresAt > Date.now()) {
     return thbStaticCache.value;
   }
-  if (thbStaticPromise && thbStaticPromise.key === cacheKey) return thbStaticPromise.promise;
+  if (thbStaticPromise && thbStaticPromise.key === cacheKey) {
+    const shared = thbStaticPromise.promise;
+    try {
+      return await shared;
+    } catch (error) {
+      if (canRetry && isEndedRequestPromiseError(error)) {
+        if (thbStaticPromise?.promise === shared) thbStaticPromise = null;
+        return loadThbStaticData(env, false);
+      }
+      throw error;
+    }
+  }
 
   const promise = (async () => {
     const [sectionXml, shapeXml, congestionXml] = await Promise.all([
@@ -1176,12 +1197,23 @@ async function loadThbStaticData(env) {
   }
 }
 
-async function loadThbLiveTraffic(env) {
+async function loadThbLiveTraffic(env, canRetry = true) {
   const url = env.THB_LIVE_TRAFFIC_ENDPOINT || DEFAULT_THB_LIVE_TRAFFIC_URL;
   if (thbLiveCache && thbLiveCache.key === url && thbLiveCache.expiresAt > Date.now()) {
     return thbLiveCache.value;
   }
-  if (thbLivePromise && thbLivePromise.key === url) return thbLivePromise.promise;
+  if (thbLivePromise && thbLivePromise.key === url) {
+    const shared = thbLivePromise.promise;
+    try {
+      return await shared;
+    } catch (error) {
+      if (canRetry && isEndedRequestPromiseError(error)) {
+        if (thbLivePromise?.promise === shared) thbLivePromise = null;
+        return loadThbLiveTraffic(env, false);
+      }
+      throw error;
+    }
+  }
 
   const promise = requestText(url, {}, 30000).then((xml) => {
     const value = parseThbLiveTrafficXml(xml);
@@ -2167,11 +2199,22 @@ export function clearJsonResponseCache() {
   jsonResponsePromises.clear();
 }
 
-export async function requestJsonCached(url, options = {}, timeoutMs = 12000, ttlMs = 60000) {
+export async function requestJsonCached(url, options = {}, timeoutMs = 12000, ttlMs = 60000, canRetry = true) {
   const key = `${String(options.method || 'GET').toUpperCase()} ${url}`;
   const cached = jsonResponseCache.get(key);
   if (cached && cached.expiresAt > Date.now()) return cached.value;
-  if (jsonResponsePromises.has(key)) return jsonResponsePromises.get(key);
+  if (jsonResponsePromises.has(key)) {
+    const shared = jsonResponsePromises.get(key);
+    try {
+      return await shared;
+    } catch (error) {
+      if (canRetry && isEndedRequestPromiseError(error)) {
+        if (jsonResponsePromises.get(key) === shared) jsonResponsePromises.delete(key);
+        return requestJsonCached(url, options, timeoutMs, ttlMs, false);
+      }
+      throw error;
+    }
+  }
 
   const promise = requestJson(url, options, timeoutMs).then((value) => {
     const now = Date.now();
